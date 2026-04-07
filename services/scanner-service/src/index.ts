@@ -140,13 +140,16 @@ export class ScannerOrchestrator {
 
     this.logger.info({ marketCount: markets.length }, 'Discovered binary Polymarket markets');
     await this.persistence.upsertMarkets(markets);
+    this.logger.info({ marketCount: markets.length }, 'Persisted market catalogue');
 
     const marketIdByTokenId = buildMarketIdByTokenId(markets);
     const tokenIds = markets.flatMap((market) => market.tokens.map((token) => token.tokenId));
-    this.bookService.ensureRealtime(tokenIds);
     const books = await this.bookService.hydrateBooks(tokenIds);
+    this.logger.info({ tokenCount: tokenIds.length, hydratedBooks: books.length }, 'Hydrated order books');
     await this.persistence.saveBookSnapshots(books, marketIdByTokenId);
+    this.logger.info({ snapshotCount: books.length }, 'Persisted order book snapshots');
 
+    let evaluatedOpportunities = 0;
     for (const market of markets) {
       const yesToken = market.tokens.find((token) => token.outcome.toUpperCase() === 'YES');
       const noToken = market.tokens.find((token) => token.outcome.toUpperCase() === 'NO');
@@ -217,13 +220,21 @@ export class ScannerOrchestrator {
         if (live && opportunity) {
           await this.alertService.maybeSendOpportunityAlert(opportunity);
         }
+
+        evaluatedOpportunities += 1;
       }
     }
+
+    this.logger.info({ evaluatedOpportunities }, 'Evaluated scan opportunities');
 
     if (
       !this.lastAnalyticsRefreshAt ||
       Date.now() - this.lastAnalyticsRefreshAt >= this.config.analytics.refreshIntervalMs
     ) {
+      this.logger.info(
+        { lookbackHours: this.config.analytics.lookbackHours },
+        'Refreshing signal analytics buckets',
+      );
       const bucketCount = await this.persistence.refreshSignalAnalytics({
         lookbackHours: this.config.analytics.lookbackHours,
         durabilityMs: this.config.scan.minPersistenceMs,
@@ -232,6 +243,7 @@ export class ScannerOrchestrator {
       this.logger.info({ bucketCount }, 'Refreshed signal analytics buckets');
     }
 
+    this.bookService.ensureRealtime(tokenIds);
     this.lastRunAt = new Date().toISOString();
     await this.healthService.collectRuntimeStatus({
       wsConnected: this.bookService.getStatus().wsConnected,

@@ -13,33 +13,6 @@ import type {
 } from '@polymarket-scanner/types';
 import { fetchJson, SimpleCircuitBreaker } from '@polymarket-scanner/utils';
 
-const bookSchema = z
-  .object({
-    market: z.string(),
-    asset_id: z.string(),
-    timestamp: z.string(),
-    hash: z.string().optional(),
-    bids: z.array(z.object({ price: z.string(), size: z.string() })),
-    asks: z.array(z.object({ price: z.string(), size: z.string() })),
-    min_order_size: z.string().optional().nullable(),
-    tick_size: z.string().optional().nullable(),
-  })
-  .transform((value): OrderBookSummary => {
-    const summary: OrderBookSummary = {
-      market: value.market,
-      assetId: value.asset_id,
-      timestamp: value.timestamp,
-      bids: value.bids,
-      asks: value.asks,
-    };
-
-    if (value.hash) summary.hash = value.hash;
-    if (value.min_order_size) summary.minOrderSize = value.min_order_size;
-    if (value.tick_size) summary.tickSize = value.tick_size;
-
-    return summary;
-  });
-
 const feeRateSchema = z
   .object({
     base_fee: z.coerce.number().int(),
@@ -124,6 +97,79 @@ export type MarketSocketEvent =
   | z.infer<typeof marketResolvedSchema>
   | z.infer<typeof newMarketSchema>;
 
+function toLoggableError(error: unknown): Record<string, unknown> {
+  if (error instanceof Error) {
+    return {
+      name: error.name,
+      message: error.message,
+    };
+  }
+
+  return {
+    message: String(error),
+  };
+}
+
+function toPriceLevels(input: unknown): OrderBookSummary['bids'] {
+  if (!Array.isArray(input)) {
+    return [];
+  }
+
+  return input.flatMap((level) => {
+    if (typeof level !== 'object' || level === null) {
+      return [];
+    }
+
+    const candidate = level as Record<string, unknown>;
+    return typeof candidate.price === 'string' && typeof candidate.size === 'string'
+      ? [{ price: candidate.price, size: candidate.size }]
+      : [];
+  });
+}
+
+function parseOrderBookSummaries(payload: unknown): OrderBookSummary[] {
+  if (!Array.isArray(payload)) {
+    throw new Error('Invalid books payload');
+  }
+
+  return payload.flatMap((item) => {
+    if (typeof item !== 'object' || item === null) {
+      return [];
+    }
+
+    const candidate = item as Record<string, unknown>;
+    if (
+      typeof candidate.market !== 'string' ||
+      typeof candidate.asset_id !== 'string' ||
+      typeof candidate.timestamp !== 'string'
+    ) {
+      return [];
+    }
+
+    const summary: OrderBookSummary = {
+      market: candidate.market,
+      assetId: candidate.asset_id,
+      timestamp: candidate.timestamp,
+      bids: toPriceLevels(candidate.bids),
+      asks: toPriceLevels(candidate.asks),
+    };
+
+    if (typeof candidate.hash === 'string') {
+      summary.hash = candidate.hash;
+    }
+
+    if (typeof candidate.min_order_size === 'string') {
+      summary.minOrderSize = candidate.min_order_size;
+    }
+
+    if (typeof candidate.tick_size === 'string') {
+      summary.tickSize = candidate.tick_size;
+    }
+
+    return [summary];
+  });
+}
+
 function buildUrl(baseUrl: string, path: string, query?: Record<string, string | number | boolean | undefined>) {
   const url = new URL(path, baseUrl);
 
@@ -198,7 +244,7 @@ export class PolymarketRestClient {
 
   private async requestJson<T>(
     url: string,
-    init: RequestInit & { timeoutMs?: number } = {},
+    init: RequestInit & { timeoutMs?: number; logErrors?: boolean } = {},
   ): Promise<T> {
     if (!this.breaker.canRequest()) {
       throw new Error('Polymarket circuit breaker is open');
@@ -218,7 +264,9 @@ export class PolymarketRestClient {
       return response;
     } catch (error) {
       this.breaker.markFailure();
-      this.logger.warn({ error, url }, 'Polymarket request failed');
+      if (init.logErrors !== false) {
+        this.logger.warn({ error: toLoggableError(error), url }, 'Polymarket request failed');
+      }
       throw error;
     }
   }
@@ -262,7 +310,7 @@ export class PolymarketRestClient {
       body: JSON.stringify(tokenIds.map((tokenId) => ({ token_id: tokenId }))),
     });
 
-    return z.array(bookSchema).parse(response);
+    return parseOrderBookSummaries(response);
   }
 
   public async getFeeRate(tokenId: string): Promise<number> {
@@ -270,7 +318,7 @@ export class PolymarketRestClient {
       token_id: tokenId,
     });
 
-    const response = await this.requestJson<unknown>(url);
+    const response = await this.requestJson<unknown>(url, { logErrors: false });
     return feeRateSchema.parse(response).baseFee;
   }
 }
@@ -336,7 +384,7 @@ export class PolymarketMarketSocket extends EventEmitter {
           this.emit('event', event);
         }
       } catch (error) {
-        this.logger.warn({ error }, 'Failed to parse market socket payload');
+        this.logger.warn({ error: toLoggableError(error) }, 'Failed to parse market socket payload');
       }
     });
 
@@ -347,7 +395,7 @@ export class PolymarketMarketSocket extends EventEmitter {
     });
 
     socket.on('error', (error: Error) => {
-      this.logger.warn({ error }, 'Market socket error');
+      this.logger.warn({ error: toLoggableError(error) }, 'Market socket error');
     });
   }
 

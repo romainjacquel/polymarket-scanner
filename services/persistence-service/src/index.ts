@@ -39,7 +39,9 @@ type PrismaOpportunity = Prisma.OpportunityGetPayload<{
 type PrismaSignalAnalyticsBucket = Prisma.SignalAnalyticsBucketGetPayload<Record<string, never>>;
 type PrismaOpportunityObservation = Prisma.OpportunityObservationGetPayload<Record<string, never>>;
 type PersistenceStatus = 'open' | 'closed';
+const RECENT_OPERATIONAL_OBSERVATION_LIMIT = 8;
 const SNAPSHOT_WRITE_CHUNK_SIZE = 100;
+const ANALYTICS_BATCH_SIZE = 250;
 
 function toStringOrNull(value: { toString(): string } | string | number | null | undefined): string | null {
   if (value === null || value === undefined) {
@@ -836,7 +838,7 @@ export class PersistenceService {
         scoreBreakdown: true,
         observations: {
           orderBy: { observedAt: 'desc' },
-          take: 25,
+          take: RECENT_OPERATIONAL_OBSERVATION_LIMIT,
         },
       },
     });
@@ -855,7 +857,7 @@ export class PersistenceService {
         scoreBreakdown: true,
         observations: {
           orderBy: { observedAt: 'desc' },
-          take: 25,
+          take: RECENT_OPERATIONAL_OBSERVATION_LIMIT,
         },
       },
       orderBy: {
@@ -889,27 +891,32 @@ export class PersistenceService {
 
   public async refreshSignalAnalytics(input: { lookbackHours: number; durabilityMs: number }): Promise<number> {
     const lookbackSince = new Date(Date.now() - input.lookbackHours * 60 * 60 * 1000);
-    const opportunities = await this.client.opportunity.findMany({
-      where: {
-        detectedAt: {
-          gte: lookbackSince,
-        },
-      },
-      include: {
-        market: {
-          select: {
-            id: true,
-            theme: true,
-            category: true,
-          },
-        },
-        observations: {
-          orderBy: {
-            observedAt: 'asc',
-          },
-        },
-      },
-    });
+    type AnalyticsOpportunity = Prisma.OpportunityGetPayload<{
+      select: {
+        id: true;
+        marketId: true;
+        targetSizeUsd: true;
+        initialNetEdge: true;
+        netEdge: true;
+        initialExpectedNetProfitUsd: true;
+        expectedNetProfitUsd: true;
+        slippageEstimateBps: true;
+        liquidityFillRatio: true;
+        totalLifetimeMs: true;
+        edgeAt500msObserved: true;
+        edgeAt1000msObserved: true;
+        detectedAt: true;
+      };
+    }>;
+    type AnalyticsMarket = {
+      theme: string | null;
+      category: string | null;
+    };
+    type AnalyticsObservation = {
+      observedAt: Date;
+      netEdge: Prisma.Decimal | null;
+      stale: boolean;
+    };
 
     type AggregateRow = {
       marketId: string | null;
@@ -935,13 +942,15 @@ export class PersistenceService {
 
     const updateBucket = (
       bucketInput: SignalAnalyticsLookupInput,
-      opportunity: (typeof opportunities)[number],
+      opportunity: AnalyticsOpportunity,
+      market: AnalyticsMarket,
+      observations: AnalyticsObservation[],
     ) => {
       const bucket = buildSignalAnalyticsBucket(bucketInput);
       const current = buckets.get(bucket.bucketKey) ?? {
         marketId: bucketInput.marketId ?? null,
-        theme: opportunity.market.theme ?? null,
-        category: opportunity.market.category ?? null,
+        theme: market.theme,
+        category: market.category,
         targetSizeBucket: bucket.targetSizeBucket,
         edgeBucket: bucket.edgeBucket,
         liquidityBucket: bucket.liquidityBucket,
@@ -958,11 +967,13 @@ export class PersistenceService {
         falsePositiveCount: 0,
       };
       const initialEdge = Number(opportunity.initialNetEdge?.toString() ?? opportunity.netEdge?.toString() ?? 0);
-      const expectedProfit = new Prisma.Decimal(opportunity.expectedNetProfitUsd?.toString() ?? 0);
+      const expectedProfit = new Prisma.Decimal(
+        opportunity.initialExpectedNetProfitUsd?.toString() ?? opportunity.expectedNetProfitUsd?.toString() ?? 0,
+      );
       const lifetimeMs = opportunity.totalLifetimeMs;
       const profitableAfter500ms =
         Number(opportunity.edgeAt500msObserved?.toString() ?? 0) > 0 ||
-        opportunity.observations.some(
+        observations.some(
           (observation) =>
             observation.observedAt.getTime() - opportunity.detectedAt.getTime() >= 500 &&
             Number(observation.netEdge?.toString() ?? 0) > 0 &&
@@ -970,16 +981,16 @@ export class PersistenceService {
         );
       const profitableAfter1000ms =
         Number(opportunity.edgeAt1000msObserved?.toString() ?? 0) > 0 ||
-        opportunity.observations.some(
+        observations.some(
           (observation) =>
             observation.observedAt.getTime() - opportunity.detectedAt.getTime() >= 1000 &&
             Number(observation.netEdge?.toString() ?? 0) > 0 &&
             !observation.stale,
         );
-      const edgeAt500ms = opportunity.edgeAt500msObserved ?? opportunity.observations.find(
+      const edgeAt500ms = opportunity.edgeAt500msObserved ?? observations.find(
         (observation) => observation.observedAt.getTime() - opportunity.detectedAt.getTime() >= 500,
       )?.netEdge;
-      const edgeAt1000ms = opportunity.edgeAt1000msObserved ?? opportunity.observations.find(
+      const edgeAt1000ms = opportunity.edgeAt1000msObserved ?? observations.find(
         (observation) => observation.observedAt.getTime() - opportunity.detectedAt.getTime() >= 1000,
       )?.netEdge;
 
@@ -1008,19 +1019,121 @@ export class PersistenceService {
       buckets.set(bucket.bucketKey, current);
     };
 
-    for (const opportunity of opportunities) {
-      const inputRow: SignalAnalyticsLookupInput = {
-        marketId: opportunity.marketId,
-        theme: opportunity.market.theme,
-        category: opportunity.market.category,
-        targetSizeUsd: opportunity.targetSizeUsd.toString(),
-        netEdge: opportunity.initialNetEdge?.toString() ?? opportunity.netEdge?.toString() ?? null,
-        slippageEstimateBps: opportunity.slippageEstimateBps,
-        liquidityFillRatio: opportunity.liquidityFillRatio?.toString() ?? null,
-      };
+    let cursorId: string | undefined;
 
-      updateBucket(inputRow, opportunity);
-      updateBucket({ ...inputRow, marketId: null }, opportunity);
+    while (true) {
+      const opportunities = await this.client.opportunity.findMany({
+        where: {
+          detectedAt: {
+            gte: lookbackSince,
+          },
+        },
+        select: {
+          id: true,
+          marketId: true,
+          targetSizeUsd: true,
+          initialNetEdge: true,
+          netEdge: true,
+          initialExpectedNetProfitUsd: true,
+          expectedNetProfitUsd: true,
+          slippageEstimateBps: true,
+          liquidityFillRatio: true,
+          totalLifetimeMs: true,
+          edgeAt500msObserved: true,
+          edgeAt1000msObserved: true,
+          detectedAt: true,
+        },
+        orderBy: {
+          id: 'asc',
+        },
+        take: ANALYTICS_BATCH_SIZE,
+        ...(cursorId
+          ? {
+              cursor: {
+                id: cursorId,
+              },
+              skip: 1,
+            }
+          : {}),
+      });
+
+      if (opportunities.length === 0) {
+        break;
+      }
+
+      const opportunityIds = opportunities.map((opportunity) => opportunity.id);
+      const marketIds = [...new Set(opportunities.map((opportunity) => opportunity.marketId))];
+      const [markets, observations] = await Promise.all([
+        this.client.market.findMany({
+          where: {
+            id: {
+              in: marketIds,
+            },
+          },
+          select: {
+            id: true,
+            theme: true,
+            category: true,
+          },
+        }),
+        this.client.opportunityObservation.findMany({
+          where: {
+            opportunityId: {
+              in: opportunityIds,
+            },
+          },
+          select: {
+            opportunityId: true,
+            observedAt: true,
+            netEdge: true,
+            stale: true,
+          },
+          orderBy: [{ opportunityId: 'asc' }, { observedAt: 'asc' }],
+        }),
+      ]);
+      const marketById = new Map(
+        markets.map((market) => [
+          market.id,
+          {
+            theme: market.theme ?? null,
+            category: market.category ?? null,
+          } satisfies AnalyticsMarket,
+        ]),
+      );
+      const observationsByOpportunityId = new Map<string, AnalyticsObservation[]>();
+
+      for (const observation of observations) {
+        const existing = observationsByOpportunityId.get(observation.opportunityId) ?? [];
+        existing.push({
+          observedAt: observation.observedAt,
+          netEdge: observation.netEdge,
+          stale: observation.stale,
+        });
+        observationsByOpportunityId.set(observation.opportunityId, existing);
+      }
+
+      for (const opportunity of opportunities) {
+        const market = marketById.get(opportunity.marketId) ?? { theme: null, category: null };
+        const opportunityObservations = observationsByOpportunityId.get(opportunity.id) ?? [];
+        const inputRow: SignalAnalyticsLookupInput = {
+          marketId: opportunity.marketId,
+          theme: market.theme,
+          category: market.category,
+          targetSizeUsd: opportunity.targetSizeUsd.toString(),
+          netEdge: opportunity.initialNetEdge?.toString() ?? opportunity.netEdge?.toString() ?? null,
+          slippageEstimateBps: opportunity.slippageEstimateBps,
+          liquidityFillRatio: opportunity.liquidityFillRatio?.toString() ?? null,
+        };
+
+        updateBucket(inputRow, opportunity, market, opportunityObservations);
+        updateBucket({ ...inputRow, marketId: null }, opportunity, market, opportunityObservations);
+      }
+
+      cursorId = opportunities.at(-1)?.id;
+
+      if (opportunities.length < ANALYTICS_BATCH_SIZE) {
+        break;
+      }
     }
 
     await this.client.$transaction(async (transaction) => {
@@ -1231,7 +1344,7 @@ export class PersistenceService {
         scoreBreakdown: true,
         observations: {
           orderBy: { observedAt: 'desc' },
-          take: 25,
+          take: RECENT_OPERATIONAL_OBSERVATION_LIMIT,
         },
       },
     });

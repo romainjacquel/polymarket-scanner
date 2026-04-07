@@ -9,9 +9,12 @@ import type { BookSignalMetrics, BookState, OrderBookSummary, PriceLevel } from 
 import { chunkArray, msSince } from '@polymarket-scanner/utils';
 
 const HISTORY_LIMIT = 32;
-const HYDRATE_BOOK_CHUNK_SIZE = 100;
-const FEE_RATE_CHUNK_SIZE = 25;
+const HYDRATE_BOOK_CHUNK_SIZE = 25;
+const FEE_RATE_CHUNK_SIZE = 10;
+const MAX_FEE_RATE_LOOKUPS_PER_HYDRATION = 40;
 const FEE_RATE_FAILURE_COOLDOWN_MS = 5 * 60 * 1000;
+const FEE_RATE_ENDPOINT_FAILURE_STREAK_THRESHOLD = 3;
+const FEE_RATE_ENDPOINT_COOLDOWN_MS = 15 * 60 * 1000;
 const MAX_BOOK_LEVELS = 64;
 
 type BookHistoryPoint = {
@@ -118,6 +121,10 @@ export class BookService {
   private readonly feeRateByToken = new Map<string, number>();
 
   private readonly feeRateFailureAtByToken = new Map<string, number>();
+
+  private feeRateEndpointCooldownUntil = 0;
+
+  private feeRateFailureStreak = 0;
 
   private readonly bookByToken = new Map<string, BookState>();
 
@@ -370,8 +377,26 @@ export class BookService {
     this.historyByToken.set(tokenId, nextHistory);
   }
 
+  private static toLoggableError(error: unknown): Record<string, unknown> {
+    if (error instanceof Error) {
+      return {
+        name: error.name,
+        message: error.message,
+      };
+    }
+
+    return {
+      message: String(error),
+    };
+  }
+
   private async loadFeeRates(tokenIds: string[]): Promise<void> {
     const now = Date.now();
+    if (now < this.feeRateEndpointCooldownUntil) {
+      return;
+    }
+    this.feeRateEndpointCooldownUntil = 0;
+
     const missingFeeRateIds = tokenIds.filter((tokenId) => {
       if (this.feeRateByToken.has(tokenId)) {
         return false;
@@ -379,20 +404,68 @@ export class BookService {
 
       const lastFailureAt = this.feeRateFailureAtByToken.get(tokenId);
       return !lastFailureAt || now - lastFailureAt >= FEE_RATE_FAILURE_COOLDOWN_MS;
-    });
+    }).slice(0, MAX_FEE_RATE_LOOKUPS_PER_HYDRATION);
+
+    if (missingFeeRateIds.length === 0) {
+      return;
+    }
+
+    let loadedCount = 0;
+    let failedCount = 0;
+    let firstError: Record<string, unknown> | null = null;
+    const failedTokenIds: string[] = [];
 
     for (const chunk of chunkArray(missingFeeRateIds, FEE_RATE_CHUNK_SIZE)) {
-      await Promise.all(
-        chunk.map(async (tokenId) => {
-          try {
-            const feeRate = await this.restClient.getFeeRate(tokenId);
-            this.feeRateByToken.set(tokenId, feeRate);
-            this.feeRateFailureAtByToken.delete(tokenId);
-          } catch (error) {
-            this.feeRateFailureAtByToken.set(tokenId, Date.now());
-            this.logger.warn({ error, tokenId }, 'Unable to load fee rate');
+      for (const tokenId of chunk) {
+        if (Date.now() < this.feeRateEndpointCooldownUntil) {
+          break;
+        }
+
+        try {
+          const feeRate = await this.restClient.getFeeRate(tokenId);
+          this.feeRateByToken.set(tokenId, feeRate);
+          this.feeRateFailureAtByToken.delete(tokenId);
+          this.feeRateFailureStreak = 0;
+          loadedCount += 1;
+        } catch (error) {
+          const loggedError = BookService.toLoggableError(error);
+          this.feeRateFailureAtByToken.set(tokenId, Date.now());
+          this.feeRateFailureStreak += 1;
+          failedCount += 1;
+          failedTokenIds.push(tokenId);
+          firstError ??= loggedError;
+
+          if (this.feeRateFailureStreak >= FEE_RATE_ENDPOINT_FAILURE_STREAK_THRESHOLD) {
+            this.feeRateEndpointCooldownUntil = Date.now() + FEE_RATE_ENDPOINT_COOLDOWN_MS;
+            this.logger.warn(
+              {
+                loadedCount,
+                failedCount,
+                sampledFailedTokenIds: failedTokenIds.slice(0, 5),
+                cooldownMs: FEE_RATE_ENDPOINT_COOLDOWN_MS,
+                error: firstError,
+              },
+              'Fee rate endpoint appears unavailable, suspending fee-rate refresh',
+            );
+            break;
           }
-        }),
+        }
+      }
+
+      if (Date.now() < this.feeRateEndpointCooldownUntil) {
+        break;
+      }
+    }
+
+    if (failedCount > 0 && this.feeRateEndpointCooldownUntil === 0) {
+      this.logger.warn(
+        {
+          loadedCount,
+          failedCount,
+          sampledFailedTokenIds: failedTokenIds.slice(0, 5),
+          error: firstError,
+        },
+        'Fee rate refresh completed with partial failures',
       );
     }
   }

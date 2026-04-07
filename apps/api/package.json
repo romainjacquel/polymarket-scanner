@@ -1,0 +1,26 @@
+{
+  "name": "@polymarket-scanner/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "build": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.0.1",
+    "@fastify/sensible": "^6.0.3",
+    "@polymarket-scanner/config": "workspace:*",
+    "@polymarket-scanner/health-service": "workspace:*",
+    "@polymarket-scanner/logger": "workspace:*",
+    "@polymarket-scanner/persistence-service": "workspace:*",
+    "@polymarket-scanner/types": "workspace:*",
+    "@polymarket-scanner/utils": "workspace:*",
+    "fastify": "^5.2.1",
+    "zod": "^3.24.2"
+  }
+}

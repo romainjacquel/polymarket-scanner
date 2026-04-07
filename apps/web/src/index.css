@@ -1,0 +1,31 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply min-h-screen bg-ink text-paper font-display antialiased;
+  background-image:
+    radial-gradient(circle at top left, rgba(159, 229, 215, 0.22), transparent 28%),
+    radial-gradient(circle at top right, rgba(255, 139, 107, 0.16), transparent 24%),
+    linear-gradient(180deg, #09111f 0%, #0d1827 54%, #09111f 100%);
+}
+
+a {
+  @apply text-tide transition-colors hover:text-signal;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(239, 255, 125, 0.18);
+  border-radius: 999px;
+}

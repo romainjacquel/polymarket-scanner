@@ -1,0 +1,17 @@
+{
+  "name": "@polymarket-scanner/email",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@polymarket-scanner/types": "workspace:*",
+    "nodemailer": "^6.10.1"
+  }
+}

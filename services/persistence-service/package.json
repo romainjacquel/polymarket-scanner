@@ -1,0 +1,22 @@
+{
+  "name": "@polymarket-scanner/persistence-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "test": "vitest run --passWithNoTests",
+    "analytics:report": "tsx src/report.ts"
+  },
+  "dependencies": {
+    "@polymarket-scanner/config": "workspace:*",
+    "@polymarket-scanner/db": "workspace:*",
+    "@polymarket-scanner/logger": "workspace:*",
+    "@polymarket-scanner/types": "workspace:*",
+    "@polymarket-scanner/utils": "workspace:*",
+    "decimal.js": "^10.4.3"
+  }
+}

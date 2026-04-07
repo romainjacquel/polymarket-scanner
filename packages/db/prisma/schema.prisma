@@ -1,0 +1,307 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Market {
+  id              String              @id
+  eventId         String?
+  question        String
+  slug            String?
+  category        String?
+  theme           String?
+  active          Boolean             @default(true)
+  closed          Boolean             @default(false)
+  archived        Boolean             @default(false)
+  enableOrderBook Boolean             @default(false)
+  negRisk         Boolean             @default(false)
+  feesEnabled     Boolean             @default(false)
+  endDate         DateTime?
+  lastSyncedAt    DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  tokens          MarketToken[]
+  opportunities   Opportunity[]
+  orderbooks      OrderbookSnapshot[]
+  analytics       SignalAnalyticsBucket[]
+
+  @@index([active, closed])
+  @@index([category])
+  @@index([theme])
+}
+
+model MarketToken {
+  id           String              @id @default(cuid())
+  marketId     String
+  outcome      String
+  tokenId      String              @unique
+  minOrderSize Decimal?            @db.Decimal(20, 8)
+  tickSize     Decimal?            @db.Decimal(20, 8)
+  feeRateBps   Int?
+  tradable     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  market       Market              @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  orderbooks   OrderbookSnapshot[]
+
+  @@index([marketId])
+  @@index([outcome])
+}
+
+model OrderbookSnapshot {
+  id             String      @id @default(cuid())
+  marketId       String
+  tokenId        String
+  bestBid        Decimal?    @db.Decimal(20, 8)
+  bestAsk        Decimal?    @db.Decimal(20, 8)
+  bidDepthUsd    Decimal?    @db.Decimal(20, 8)
+  askDepthUsd    Decimal?    @db.Decimal(20, 8)
+  minOrderSize   Decimal?    @db.Decimal(20, 8)
+  tickSize       Decimal?    @db.Decimal(20, 8)
+  feeRateBps     Int?
+  tradable       Boolean     @default(true)
+  rawBook        Json?
+  dataAgeMs      Int?
+  snapshotAt     DateTime    @default(now())
+  createdAt      DateTime    @default(now())
+
+  market         Market      @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  token          MarketToken @relation(fields: [tokenId], references: [tokenId], onDelete: Cascade)
+
+  @@index([marketId, snapshotAt])
+  @@index([tokenId, snapshotAt])
+}
+
+model Opportunity {
+  id                     String                       @id @default(cuid())
+  dedupeKey              String                       @unique
+  signalKey              String
+  marketId               String
+  yesTokenId             String
+  noTokenId              String
+  strategy               String
+  targetSizeUsd          Decimal                      @db.Decimal(20, 8)
+  askYesAvg              Decimal?                     @db.Decimal(20, 8)
+  askNoAvg               Decimal?                     @db.Decimal(20, 8)
+  bestAskYes             Decimal?                     @db.Decimal(20, 8)
+  bestAskNo              Decimal?                     @db.Decimal(20, 8)
+  grossCost              Decimal?                     @db.Decimal(20, 8)
+  feeCost                Decimal?                     @db.Decimal(20, 8)
+  bufferCost             Decimal?                     @db.Decimal(20, 8)
+  netCost                Decimal?                     @db.Decimal(20, 8)
+  netEdge                Decimal?                     @db.Decimal(20, 8)
+  roi                    Decimal?                     @db.Decimal(20, 8)
+  executableLiquidityUsd Decimal?                     @db.Decimal(20, 8)
+  expectedNetProfitUsd   Decimal?                     @db.Decimal(20, 8)
+  executionConfidence    Decimal?                     @db.Decimal(8, 6)
+  persistenceConfidence  Decimal?                     @db.Decimal(8, 6)
+  liquidityQuality       Decimal?                     @db.Decimal(8, 6)
+  marketQuality          Decimal?                     @db.Decimal(8, 6)
+  historicalConversionScore Decimal?                  @db.Decimal(8, 6)
+  profitabilityRank      Decimal?                     @db.Decimal(20, 8)
+  riskAdjustedProfitabilityRank Decimal?              @db.Decimal(20, 8)
+  riskPenaltyFactor      Decimal?                     @db.Decimal(8, 6)
+  edgeAfter500msEstimate Decimal?                     @db.Decimal(20, 8)
+  edgeAfter1000msEstimate Decimal?                    @db.Decimal(20, 8)
+  slippageEstimateBps    Int?
+  bookInstabilityScore   Decimal?                     @db.Decimal(8, 6)
+  fillConcentrationScore Decimal?                     @db.Decimal(8, 6)
+  liquidityFillRatio     Decimal?                     @db.Decimal(8, 6)
+  priceDegradationBps    Int?
+  dataAgeMs              Int?
+  persistenceMs          Int                          @default(0)
+  consecutiveObservations Int                         @default(0)
+  totalLifetimeMs        Int                          @default(0)
+  observationCount       Int                          @default(0)
+  score                  Int
+  grade                  String
+  status                 String                       @default("open")
+  closeReason            String?
+  stale                  Boolean                      @default(false)
+  reasons                Json?
+  rejectedReasons        Json?
+  reliabilityFlags       Json?
+  maxNetEdge             Decimal?                     @db.Decimal(20, 8)
+  minNetEdge             Decimal?                     @db.Decimal(20, 8)
+  maxScore               Int?
+  minScore               Int?
+  edgeAt500msObserved    Decimal?                     @db.Decimal(20, 8)
+  edgeAt1000msObserved   Decimal?                     @db.Decimal(20, 8)
+  edgeAt3000msObserved   Decimal?                     @db.Decimal(20, 8)
+  edgeAt5000msObserved   Decimal?                     @db.Decimal(20, 8)
+  edgeAt10000msObserved  Decimal?                     @db.Decimal(20, 8)
+  initialScore           Int?
+  initialGrade           String?
+  initialGrossCost       Decimal?                     @db.Decimal(20, 8)
+  initialNetCost         Decimal?                     @db.Decimal(20, 8)
+  initialFeeCost         Decimal?                     @db.Decimal(20, 8)
+  initialBufferCost      Decimal?                     @db.Decimal(20, 8)
+  initialNetEdge         Decimal?                     @db.Decimal(20, 8)
+  initialExpectedNetProfitUsd Decimal?                @db.Decimal(20, 8)
+  initialBestAskYes      Decimal?                     @db.Decimal(20, 8)
+  initialBestAskNo       Decimal?                     @db.Decimal(20, 8)
+  initialAskYesAvg       Decimal?                     @db.Decimal(20, 8)
+  initialAskNoAvg        Decimal?                     @db.Decimal(20, 8)
+  initialExecutableLiquidityUsd Decimal?              @db.Decimal(20, 8)
+  initialDataAgeMs       Int?
+  initialProfitabilityRank Decimal?                   @db.Decimal(20, 8)
+  initialExecutionConfidence Decimal?                 @db.Decimal(8, 6)
+  initialLiquidityQuality Decimal?                    @db.Decimal(8, 6)
+  initialMarketQuality   Decimal?                     @db.Decimal(8, 6)
+  detectedAt             DateTime                     @default(now())
+  lastSeenAt             DateTime?
+  updatedAt              DateTime                     @updatedAt
+
+  market                 Market                       @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  scoreBreakdown         OpportunityScoreBreakdown?
+  observations           OpportunityObservation[]
+  alerts                 AlertEvent[]
+  executionIntents       ExecutionIntent[]
+
+  @@index([score])
+  @@index([grade])
+  @@index([detectedAt])
+  @@index([marketId, detectedAt])
+  @@index([signalKey, status, detectedAt])
+  @@index([status, detectedAt])
+  @@index([closeReason])
+  @@index([initialNetEdge])
+  @@index([profitabilityRank])
+  @@index([riskAdjustedProfitabilityRank])
+  @@index([expectedNetProfitUsd])
+}
+
+model OpportunityScoreBreakdown {
+  id               String      @id @default(cuid())
+  opportunityId    String      @unique
+  edgeScore        Int
+  liquidityScore   Int
+  reliabilityScore Int
+  persistenceScore Int
+  feeImpactScore   Int
+  marketRiskScore  Int
+  createdAt        DateTime    @default(now())
+
+  opportunity      Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+}
+
+model OpportunityObservation {
+  id            String      @id @default(cuid())
+  opportunityId String
+  observedAt    DateTime    @default(now())
+  netEdge       Decimal?    @db.Decimal(20, 8)
+  score         Int?
+  grade         String?
+  bestAskYes    Decimal?    @db.Decimal(20, 8)
+  bestAskNo     Decimal?    @db.Decimal(20, 8)
+  askYesAvg     Decimal?    @db.Decimal(20, 8)
+  askNoAvg      Decimal?    @db.Decimal(20, 8)
+  liquidityUsd  Decimal?    @db.Decimal(20, 8)
+  expectedNetProfitUsd Decimal? @db.Decimal(20, 8)
+  executionConfidence Decimal? @db.Decimal(8, 6)
+  persistenceConfidence Decimal? @db.Decimal(8, 6)
+  profitabilityRank Decimal? @db.Decimal(20, 8)
+  riskAdjustedProfitabilityRank Decimal? @db.Decimal(20, 8)
+  edgeAfter500msEstimate Decimal? @db.Decimal(20, 8)
+  edgeAfter1000msEstimate Decimal? @db.Decimal(20, 8)
+  slippageEstimateBps Int?
+  bookInstabilityScore Decimal? @db.Decimal(8, 6)
+  fillConcentrationScore Decimal? @db.Decimal(8, 6)
+  liquidityFillRatio Decimal? @db.Decimal(8, 6)
+  priceDegradationBps Int?
+  persistenceMs Int?
+  dataAgeMs     Int?
+  stale         Boolean     @default(false)
+
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@index([opportunityId, observedAt])
+}
+
+model SignalAnalyticsBucket {
+  id                      String   @id @default(cuid())
+  bucketKey               String   @unique
+  marketId                String?
+  theme                   String?
+  category                String?
+  targetSizeBucket        String
+  edgeBucket              String
+  liquidityBucket         String
+  sampleCount             Int      @default(0)
+  durableSampleCount      Int      @default(0)
+  profitableAfter500msCount Int    @default(0)
+  profitableAfter1000msCount Int   @default(0)
+  avgExpectedProfitUsd    Decimal? @db.Decimal(20, 8)
+  avgObservedLifetimeMs   Decimal? @db.Decimal(20, 8)
+  avgDecay500msBps        Decimal? @db.Decimal(20, 8)
+  avgDecay1000msBps       Decimal? @db.Decimal(20, 8)
+  falsePositiveRate       Decimal? @db.Decimal(8, 6)
+  conversionScore         Decimal? @db.Decimal(8, 6)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  market                  Market?  @relation(fields: [marketId], references: [id], onDelete: SetNull)
+
+  @@index([theme, category])
+  @@index([targetSizeBucket, edgeBucket, liquidityBucket])
+  @@index([conversionScore])
+}
+
+model AlertEvent {
+  id                String      @id @default(cuid())
+  opportunityId     String
+  channel           String
+  recipient         String?
+  success           Boolean     @default(false)
+  externalMessageId String?
+  errorMessage      String?
+  sentAt            DateTime    @default(now())
+
+  opportunity       Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@index([sentAt])
+  @@index([channel, success])
+}
+
+model SystemHealthCheck {
+  id        String   @id @default(cuid())
+  service   String
+  status    String
+  details   Json?
+  checkedAt DateTime @default(now())
+
+  @@index([service, checkedAt])
+}
+
+model ExecutionPolicy {
+  id                      String   @id @default(cuid())
+  enabled                 Boolean  @default(false)
+  dryRun                  Boolean  @default(true)
+  minGrade                String   @default("A")
+  maxPositionUsd          Decimal  @db.Decimal(20, 8)
+  maxPositionPerMarketUsd Decimal  @db.Decimal(20, 8)
+  allowedThemes           Json?
+  blockedThemes           Json?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+model ExecutionIntent {
+  id            String      @id @default(cuid())
+  opportunityId String
+  status        String      @default("pending")
+  dryRun        Boolean     @default(true)
+  payload       Json?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+}

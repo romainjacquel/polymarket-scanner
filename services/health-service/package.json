@@ -1,0 +1,18 @@
+{
+  "name": "@polymarket-scanner/health-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@polymarket-scanner/logger": "workspace:*",
+    "@polymarket-scanner/persistence-service": "workspace:*",
+    "@polymarket-scanner/types": "workspace:*"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules
+.git
+.DS_Store
+coverage
+dist
+apps/web/dist
+packages/db/generated
+.env

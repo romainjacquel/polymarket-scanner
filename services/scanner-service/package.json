@@ -1,0 +1,27 @@
+{
+  "name": "@polymarket-scanner/scanner-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/worker.ts",
+    "start": "tsx src/worker.ts",
+    "build": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@polymarket-scanner/alert-service": "workspace:*",
+    "@polymarket-scanner/arb-engine-service": "workspace:*",
+    "@polymarket-scanner/book-service": "workspace:*",
+    "@polymarket-scanner/config": "workspace:*",
+    "@polymarket-scanner/health-service": "workspace:*",
+    "@polymarket-scanner/logger": "workspace:*",
+    "@polymarket-scanner/persistence-service": "workspace:*",
+    "@polymarket-scanner/polymarket-client": "workspace:*",
+    "@polymarket-scanner/score-service": "workspace:*",
+    "@polymarket-scanner/types": "workspace:*",
+    "@polymarket-scanner/utils": "workspace:*"
+  }
+}

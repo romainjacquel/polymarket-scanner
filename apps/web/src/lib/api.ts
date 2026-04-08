@@ -1,5 +1,14 @@
 import type {
   AlertEventRecord,
+  DiagnosticsConfigResponse,
+  DiagnosticsDistributionResponse,
+  DiagnosticsFunnelResponse,
+  DiagnosticsHistoryQuery,
+  DiagnosticsHistoryResponse,
+  DiagnosticsPaginationQuery,
+  DiagnosticsProfileResponse,
+  DiagnosticsRejectionResponse,
+  DiagnosticsThemeResponse,
   GradeDistributionItem,
   HealthSnapshot,
   HistoricalSignalListResponse,
@@ -61,4 +70,16 @@ export const api = {
   getGrades: () => getJson<GradeDistributionItem[]>('/grades'),
   getAlerts: () => getJson<AlertEventRecord[]>('/alerts'),
   getHealth: () => getJson<HealthSnapshot[]>('/health'),
+  getDiagnosticsFunnel: () => getJson<DiagnosticsFunnelResponse>('/diagnostics/funnel'),
+  getDiagnosticsRejections: (query: DiagnosticsPaginationQuery) =>
+    getJson<DiagnosticsRejectionResponse>(`/diagnostics/rejections${buildQuery(query)}`),
+  getDiagnosticsProfiles: (runId?: string) =>
+    getJson<DiagnosticsProfileResponse>(`/diagnostics/profiles${buildQuery({ runId })}`),
+  getDiagnosticsThemes: (query: DiagnosticsPaginationQuery) =>
+    getJson<DiagnosticsThemeResponse>(`/diagnostics/themes${buildQuery(query)}`),
+  getDiagnosticsHistory: (query: DiagnosticsHistoryQuery) =>
+    getJson<DiagnosticsHistoryResponse>(`/diagnostics/history${buildQuery(query)}`),
+  getDiagnosticsDistributions: (query: DiagnosticsPaginationQuery = {}) =>
+    getJson<DiagnosticsDistributionResponse>(`/diagnostics/distributions${buildQuery(query)}`),
+  getDiagnosticsConfig: () => getJson<DiagnosticsConfigResponse>('/diagnostics/config'),
 };

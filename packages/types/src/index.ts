@@ -1,6 +1,40 @@
 export const opportunityGrades = ['A', 'B', 'C', 'D', 'E', 'F', 'Z'] as const;
+export const diagnosticsProfiles = ['production', 'relaxed', 'research'] as const;
+export const diagnosticsRejectionReasons = [
+  'missing_orderbook',
+  'invalid_yes_no_mapping',
+  'insufficient_liquidity',
+  'gross_edge_negative',
+  'net_edge_below_zero',
+  'net_edge_below_display_threshold',
+  'stale_data',
+  'missing_fee_rate',
+  'missing_tick_size',
+  'min_order_size_not_met',
+  'market_inactive',
+  'grade_too_low',
+  'persistence_too_low',
+  'execution_confidence_too_low',
+  'market_quality_too_low',
+  'profitability_rank_too_low',
+  'internal_calculation_error',
+] as const;
+export const diagnosticsDistributionMetrics = [
+  'raw_gross_edge_bps',
+  'net_edge_bps',
+  'expected_profit_usd',
+  'persistence_ms',
+  'liquidity_fill_ratio',
+  'score',
+  'grade',
+  'execution_confidence',
+  'market_quality',
+] as const;
 
 export type OpportunityGrade = (typeof opportunityGrades)[number];
+export type DiagnosticsProfileName = (typeof diagnosticsProfiles)[number];
+export type DiagnosticsRejectionReason = (typeof diagnosticsRejectionReasons)[number];
+export type DiagnosticsDistributionMetric = (typeof diagnosticsDistributionMetrics)[number];
 export type OpportunityStatus = 'open' | 'cooldown' | 'closed' | 'rejected';
 export type OpportunityCloseReason =
   | 'edge_dropped'
@@ -426,6 +460,43 @@ export interface PublicConfig {
   maxPageSize: number;
 }
 
+export interface DiagnosticsThresholdProfile {
+  profile: DiagnosticsProfileName;
+  label: string;
+  enabled: boolean;
+  minDisplayNetEdgeBps: number;
+  minExpectedProfitUsd: number;
+  minPersistenceMs: number;
+  minGrade: OpportunityGrade;
+  minExecutionConfidence: number;
+  minPersistenceConfidence: number;
+  minMarketQuality: number;
+  minRiskAdjustedProfitabilityRank: number;
+}
+
+export interface DiagnosticsConfigResponse {
+  enabled: boolean;
+  relaxedShadowEnabled: boolean;
+  researchShadowEnabled: boolean;
+  persistIntervalMs: number;
+  sampleLimit: number;
+  maxDataAgeMs: number;
+  liveThresholds: {
+    minDisplayNetEdgeBps: number;
+    minPersistedNetEdgeBps: number;
+    minAlertNetEdgeBps: number;
+    minAlertExpectedProfitUsd: number;
+    minAlertExecutionConfidence: number;
+    minAlertPersistenceConfidence: number;
+    minAlertMarketQuality: number;
+    minPersistenceMs: number;
+    maxDataAgeMs: number;
+    displayGrades: OpportunityGrade[];
+    alertMinGrade: OpportunityGrade;
+  };
+  profiles: DiagnosticsThresholdProfile[];
+}
+
 export interface OpportunityQuery {
   theme?: string;
   grade?: OpportunityGrade;
@@ -490,6 +561,161 @@ export interface SignalAnalyticsBucketRecord {
   falsePositiveRate?: string | null;
   conversionScore?: string | null;
   updatedAt: string;
+}
+
+export interface DiagnosticsRunRecord {
+  id: string;
+  scannedAt: string;
+  marketsScanned: number;
+  tradableMarkets: number;
+  validYesNoMappings: number;
+  candidateCount: number;
+  validOrderbooks: number;
+  sufficientLiquidityCandidates: number;
+  rawGrossEdgePositiveCandidates: number;
+  netEdgePositiveCandidates: number;
+  freshCandidates: number;
+  feeReadyCandidates: number;
+  tickSizeReadyCandidates: number;
+  minOrderSizeReadyCandidates: number;
+  persistencePassingCandidates: number;
+  gradePassingCandidates: number;
+  displayPassingCandidates: number;
+  alertPassingCandidates: number;
+  diagnosticsEnabled: boolean;
+  relaxedShadowEnabled: boolean;
+  researchShadowEnabled: boolean;
+  createdAt: string;
+}
+
+export interface DiagnosticsProfileSummaryRecord {
+  profile: DiagnosticsProfileName;
+  label: string;
+  enabled: boolean;
+  evaluatedCount: number;
+  passedCount: number;
+  alertPassingCount: number;
+  surfacedRatio: string;
+  avgNetEdge: string | null;
+  avgPersistenceMs: string | null;
+  avgExpectedProfitUsd: string | null;
+  avgExecutionConfidence: string | null;
+  avgMarketQuality: string | null;
+  avgScore: string | null;
+  avgRiskAdjustedProfitabilityRank: string | null;
+}
+
+export interface DiagnosticsRejectionSummaryRecord {
+  profile: DiagnosticsProfileName | 'all';
+  reason: DiagnosticsRejectionReason;
+  count: number;
+  primaryCount: number;
+  percentage: string;
+}
+
+export interface DiagnosticsThemeSummaryRecord {
+  profile: DiagnosticsProfileName | 'all';
+  theme: string;
+  scannedMarkets: number;
+  candidateCount: number;
+  passedCount: number;
+  rejectedCount: number;
+  avgNetEdge: string | null;
+  avgPersistenceMs: string | null;
+  avgExpectedProfitUsd: string | null;
+  avgScore: string | null;
+}
+
+export interface DiagnosticsDistributionRecord {
+  profile: DiagnosticsProfileName | 'all';
+  metric: DiagnosticsDistributionMetric;
+  bucketKey: string;
+  bucketLabel: string;
+  count: number;
+}
+
+export interface DiagnosticsCandidateSampleRecord {
+  id: string;
+  profile: DiagnosticsProfileName | 'all';
+  marketId?: string | null;
+  question: string;
+  theme?: string | null;
+  targetSizeUsd?: string | null;
+  grossEdgeBps?: number | null;
+  netEdgeBps?: number | null;
+  expectedProfitUsd?: string | null;
+  persistenceMs?: number | null;
+  score?: number | null;
+  grade?: OpportunityGrade | null;
+  executionConfidence?: string | null;
+  marketQuality?: string | null;
+  riskAdjustedProfitabilityRank?: string | null;
+  primaryReason: DiagnosticsRejectionReason;
+  reasons: DiagnosticsRejectionReason[];
+  nearMissMetric?: string | null;
+  thresholdGap?: string | null;
+  capturedAt: string;
+}
+
+export interface DiagnosticsRunListMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface DiagnosticsFunnelResponse {
+  enabled: boolean;
+  run: DiagnosticsRunRecord | null;
+}
+
+export interface DiagnosticsProfileResponse {
+  enabled: boolean;
+  runId: string | null;
+  scannedAt: string | null;
+  data: DiagnosticsProfileSummaryRecord[];
+}
+
+export interface DiagnosticsDistributionResponse {
+  enabled: boolean;
+  runId: string | null;
+  scannedAt: string | null;
+  data: DiagnosticsDistributionRecord[];
+}
+
+export interface DiagnosticsRejectionResponse {
+  enabled: boolean;
+  runId: string | null;
+  scannedAt: string | null;
+  data: DiagnosticsRejectionSummaryRecord[];
+  samples: DiagnosticsCandidateSampleRecord[];
+  meta: DiagnosticsRunListMeta;
+}
+
+export interface DiagnosticsThemeResponse {
+  enabled: boolean;
+  runId: string | null;
+  scannedAt: string | null;
+  data: DiagnosticsThemeSummaryRecord[];
+  meta: DiagnosticsRunListMeta;
+}
+
+export interface DiagnosticsHistoryResponse {
+  enabled: boolean;
+  data: DiagnosticsRunRecord[];
+  meta: DiagnosticsRunListMeta;
+}
+
+export interface DiagnosticsPaginationQuery {
+  page?: number;
+  limit?: number;
+  profile?: DiagnosticsProfileName | 'all';
+  runId?: string;
+}
+
+export interface DiagnosticsHistoryQuery extends DiagnosticsPaginationQuery {
+  startDate?: string;
+  endDate?: string;
 }
 
 export interface AlertEmailPayload {

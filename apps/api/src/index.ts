@@ -1,4 +1,4 @@
-import { getConfig, getPublicConfig } from '@polymarket-scanner/config';
+import { getConfig, getDiagnosticsConfig, getPublicConfig } from '@polymarket-scanner/config';
 import { createLogger } from '@polymarket-scanner/logger';
 
 import { PersistenceService } from '@polymarket-scanner/persistence-service';
@@ -13,6 +13,7 @@ async function main(): Promise<void> {
   const app = await buildApp({
     repository,
     publicConfig: getPublicConfig(config),
+    diagnosticsConfig: getDiagnosticsConfig(config),
   });
 
   await app.listen({

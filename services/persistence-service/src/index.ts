@@ -5,6 +5,20 @@ import type {
   AlertEventRecord,
   ArbitrageComputationResult,
   BookState,
+  DiagnosticsCandidateSampleRecord,
+  DiagnosticsDistributionRecord,
+  DiagnosticsDistributionResponse,
+  DiagnosticsFunnelResponse,
+  DiagnosticsHistoryQuery,
+  DiagnosticsHistoryResponse,
+  DiagnosticsPaginationQuery,
+  DiagnosticsProfileResponse,
+  DiagnosticsProfileSummaryRecord,
+  DiagnosticsRejectionResponse,
+  DiagnosticsRejectionSummaryRecord,
+  DiagnosticsRunRecord,
+  DiagnosticsThemeResponse,
+  DiagnosticsThemeSummaryRecord,
   GradeDistributionItem,
   HealthSnapshot,
   HistoricalSignalListResponse,
@@ -38,10 +52,29 @@ type PrismaOpportunity = Prisma.OpportunityGetPayload<{
 
 type PrismaSignalAnalyticsBucket = Prisma.SignalAnalyticsBucketGetPayload<Record<string, never>>;
 type PrismaOpportunityObservation = Prisma.OpportunityObservationGetPayload<Record<string, never>>;
+type PrismaDiagnosticsRun = Prisma.DiagnosticsRunGetPayload<Record<string, never>>;
+type PrismaDiagnosticsProfileSummary = Prisma.DiagnosticsProfileSummaryGetPayload<Record<string, never>>;
+type PrismaDiagnosticsRejectionSummary = Prisma.DiagnosticsRejectionSummaryGetPayload<Record<string, never>>;
+type PrismaDiagnosticsThemeSummary = Prisma.DiagnosticsThemeSummaryGetPayload<Record<string, never>>;
+type PrismaDiagnosticsDistribution = Prisma.DiagnosticsDistributionGetPayload<Record<string, never>>;
+type PrismaDiagnosticsCandidateSample = Prisma.DiagnosticsCandidateSampleGetPayload<Record<string, never>>;
 type PersistenceStatus = 'open' | 'closed';
 const RECENT_OPERATIONAL_OBSERVATION_LIMIT = 8;
 const SNAPSHOT_WRITE_CHUNK_SIZE = 100;
 const ANALYTICS_BATCH_SIZE = 250;
+
+type DiagnosticsSnapshotInput = {
+  run: Omit<DiagnosticsRunRecord, 'id' | 'createdAt' | 'scannedAt'> & {
+    scannedAt: Date;
+  };
+  profiles: (Omit<DiagnosticsProfileSummaryRecord, 'enabled'> & {
+    enabled: boolean;
+  })[];
+  rejections: DiagnosticsRejectionSummaryRecord[];
+  themes: DiagnosticsThemeSummaryRecord[];
+  distributions: DiagnosticsDistributionRecord[];
+  samples: Omit<DiagnosticsCandidateSampleRecord, 'id' | 'capturedAt'>[];
+};
 
 function toStringOrNull(value: { toString(): string } | string | number | null | undefined): string | null {
   if (value === null || value === undefined) {
@@ -263,6 +296,116 @@ function mapSignalAnalyticsBucket(bucket: PrismaSignalAnalyticsBucket): SignalAn
     falsePositiveRate: toStringOrNull(bucket.falsePositiveRate),
     conversionScore: toStringOrNull(bucket.conversionScore),
     updatedAt: bucket.updatedAt.toISOString(),
+  };
+}
+
+function mapDiagnosticsRun(run: PrismaDiagnosticsRun): DiagnosticsRunRecord {
+  return {
+    id: run.id,
+    scannedAt: run.scannedAt.toISOString(),
+    marketsScanned: run.marketsScanned,
+    tradableMarkets: run.tradableMarkets,
+    validYesNoMappings: run.validYesNoMappings,
+    candidateCount: run.candidateCount,
+    validOrderbooks: run.validOrderbooks,
+    sufficientLiquidityCandidates: run.sufficientLiquidityCandidates,
+    rawGrossEdgePositiveCandidates: run.rawGrossEdgePositiveCandidates,
+    netEdgePositiveCandidates: run.netEdgePositiveCandidates,
+    freshCandidates: run.freshCandidates,
+    feeReadyCandidates: run.feeReadyCandidates,
+    tickSizeReadyCandidates: run.tickSizeReadyCandidates,
+    minOrderSizeReadyCandidates: run.minOrderSizeReadyCandidates,
+    persistencePassingCandidates: run.persistencePassingCandidates,
+    gradePassingCandidates: run.gradePassingCandidates,
+    displayPassingCandidates: run.displayPassingCandidates,
+    alertPassingCandidates: run.alertPassingCandidates,
+    diagnosticsEnabled: run.diagnosticsEnabled,
+    relaxedShadowEnabled: run.relaxedShadowEnabled,
+    researchShadowEnabled: run.researchShadowEnabled,
+    createdAt: run.createdAt.toISOString(),
+  };
+}
+
+function mapDiagnosticsProfileSummary(summary: PrismaDiagnosticsProfileSummary): DiagnosticsProfileSummaryRecord {
+  return {
+    profile: summary.profile as DiagnosticsProfileSummaryRecord['profile'],
+    label: summary.label,
+    enabled: summary.enabled,
+    evaluatedCount: summary.evaluatedCount,
+    passedCount: summary.passedCount,
+    alertPassingCount: summary.alertPassingCount,
+    surfacedRatio: toStringOrNull(summary.surfacedRatio) ?? '0',
+    avgNetEdge: toStringOrNull(summary.avgNetEdge),
+    avgPersistenceMs: toStringOrNull(summary.avgPersistenceMs),
+    avgExpectedProfitUsd: toStringOrNull(summary.avgExpectedProfitUsd),
+    avgExecutionConfidence: toStringOrNull(summary.avgExecutionConfidence),
+    avgMarketQuality: toStringOrNull(summary.avgMarketQuality),
+    avgScore: toStringOrNull(summary.avgScore),
+    avgRiskAdjustedProfitabilityRank: toStringOrNull(summary.avgRiskAdjustedProfitabilityRank),
+  };
+}
+
+function mapDiagnosticsRejectionSummary(summary: PrismaDiagnosticsRejectionSummary): DiagnosticsRejectionSummaryRecord {
+  return {
+    profile: summary.profile as DiagnosticsRejectionSummaryRecord['profile'],
+    reason: summary.reason as DiagnosticsRejectionSummaryRecord['reason'],
+    count: summary.count,
+    primaryCount: summary.primaryCount,
+    percentage: toStringOrNull(summary.percentage) ?? '0',
+  };
+}
+
+function mapDiagnosticsThemeSummary(summary: PrismaDiagnosticsThemeSummary): DiagnosticsThemeSummaryRecord {
+  return {
+    profile: summary.profile as DiagnosticsThemeSummaryRecord['profile'],
+    theme: summary.theme,
+    scannedMarkets: summary.scannedMarkets,
+    candidateCount: summary.candidateCount,
+    passedCount: summary.passedCount,
+    rejectedCount: summary.rejectedCount,
+    avgNetEdge: toStringOrNull(summary.avgNetEdge),
+    avgPersistenceMs: toStringOrNull(summary.avgPersistenceMs),
+    avgExpectedProfitUsd: toStringOrNull(summary.avgExpectedProfitUsd),
+    avgScore: toStringOrNull(summary.avgScore),
+  };
+}
+
+function mapDiagnosticsDistribution(distribution: PrismaDiagnosticsDistribution): DiagnosticsDistributionRecord {
+  return {
+    profile: distribution.profile as DiagnosticsDistributionRecord['profile'],
+    metric: distribution.metric as DiagnosticsDistributionRecord['metric'],
+    bucketKey: distribution.bucketKey,
+    bucketLabel: distribution.bucketLabel,
+    count: distribution.count,
+  };
+}
+
+function mapDiagnosticsCandidateSample(sample: PrismaDiagnosticsCandidateSample): DiagnosticsCandidateSampleRecord {
+  return {
+    id: sample.id,
+    profile: sample.profile as DiagnosticsCandidateSampleRecord['profile'],
+    marketId: sample.marketId,
+    question: sample.question,
+    theme: sample.theme,
+    targetSizeUsd: toStringOrNull(sample.targetSizeUsd),
+    grossEdgeBps: sample.grossEdgeBps,
+    netEdgeBps: sample.netEdgeBps,
+    expectedProfitUsd: toStringOrNull(sample.expectedProfitUsd),
+    persistenceMs: sample.persistenceMs,
+    score: sample.score,
+    grade: (sample.grade as DiagnosticsCandidateSampleRecord['grade']) ?? null,
+    executionConfidence: toStringOrNull(sample.executionConfidence),
+    marketQuality: toStringOrNull(sample.marketQuality),
+    riskAdjustedProfitabilityRank: toStringOrNull(sample.riskAdjustedProfitabilityRank),
+    primaryReason: sample.primaryReason as DiagnosticsCandidateSampleRecord['primaryReason'],
+    reasons: Array.isArray(sample.reasons)
+      ? sample.reasons.filter(
+          (reason): reason is DiagnosticsCandidateSampleRecord['primaryReason'] => typeof reason === 'string',
+        )
+      : [],
+    nearMissMetric: sample.nearMissMetric,
+    thresholdGap: toStringOrNull(sample.thresholdGap),
+    capturedAt: sample.capturedAt.toISOString(),
   };
 }
 
@@ -699,11 +842,14 @@ function resolveCloseReason(
 }
 
 export class PersistenceService {
-  private readonly config: Pick<AppConfig, 'history' | 'ui'>;
+  private readonly config: Pick<AppConfig, 'history' | 'ui' | 'diagnostics'>;
 
   private readonly logger = createLogger({ service: 'persistence-service' });
 
-  public constructor(client: PrismaClient = prisma, config: Pick<AppConfig, 'history' | 'ui'> = getConfig()) {
+  public constructor(
+    client: PrismaClient = prisma,
+    config: Pick<AppConfig, 'history' | 'ui' | 'diagnostics'> = getConfig(),
+  ) {
     this.client = client;
     this.config = config;
   }
@@ -1652,6 +1798,343 @@ export class PersistenceService {
     }));
   }
 
+  public async saveDiagnosticsRun(input: DiagnosticsSnapshotInput): Promise<void> {
+    await this.client.$transaction(async (transaction) => {
+      const run = await transaction.diagnosticsRun.create({
+        data: {
+          scannedAt: input.run.scannedAt,
+          marketsScanned: input.run.marketsScanned,
+          tradableMarkets: input.run.tradableMarkets,
+          validYesNoMappings: input.run.validYesNoMappings,
+          candidateCount: input.run.candidateCount,
+          validOrderbooks: input.run.validOrderbooks,
+          sufficientLiquidityCandidates: input.run.sufficientLiquidityCandidates,
+          rawGrossEdgePositiveCandidates: input.run.rawGrossEdgePositiveCandidates,
+          netEdgePositiveCandidates: input.run.netEdgePositiveCandidates,
+          freshCandidates: input.run.freshCandidates,
+          feeReadyCandidates: input.run.feeReadyCandidates,
+          tickSizeReadyCandidates: input.run.tickSizeReadyCandidates,
+          minOrderSizeReadyCandidates: input.run.minOrderSizeReadyCandidates,
+          persistencePassingCandidates: input.run.persistencePassingCandidates,
+          gradePassingCandidates: input.run.gradePassingCandidates,
+          displayPassingCandidates: input.run.displayPassingCandidates,
+          alertPassingCandidates: input.run.alertPassingCandidates,
+          diagnosticsEnabled: input.run.diagnosticsEnabled,
+          relaxedShadowEnabled: input.run.relaxedShadowEnabled,
+          researchShadowEnabled: input.run.researchShadowEnabled,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (input.profiles.length > 0) {
+        await transaction.diagnosticsProfileSummary.createMany({
+          data: input.profiles.map((profile) => ({
+            runId: run.id,
+            profile: profile.profile,
+            label: profile.label,
+            enabled: profile.enabled,
+            evaluatedCount: profile.evaluatedCount,
+            passedCount: profile.passedCount,
+            alertPassingCount: profile.alertPassingCount,
+            surfacedRatio: profile.surfacedRatio ? new Prisma.Decimal(profile.surfacedRatio) : null,
+            avgNetEdge: profile.avgNetEdge ? new Prisma.Decimal(profile.avgNetEdge) : null,
+            avgPersistenceMs: profile.avgPersistenceMs ? new Prisma.Decimal(profile.avgPersistenceMs) : null,
+            avgExpectedProfitUsd: profile.avgExpectedProfitUsd ? new Prisma.Decimal(profile.avgExpectedProfitUsd) : null,
+            avgExecutionConfidence: profile.avgExecutionConfidence ? new Prisma.Decimal(profile.avgExecutionConfidence) : null,
+            avgMarketQuality: profile.avgMarketQuality ? new Prisma.Decimal(profile.avgMarketQuality) : null,
+            avgScore: profile.avgScore ? new Prisma.Decimal(profile.avgScore) : null,
+            avgRiskAdjustedProfitabilityRank: profile.avgRiskAdjustedProfitabilityRank
+              ? new Prisma.Decimal(profile.avgRiskAdjustedProfitabilityRank)
+              : null,
+          })),
+        });
+      }
+
+      if (input.rejections.length > 0) {
+        await transaction.diagnosticsRejectionSummary.createMany({
+          data: input.rejections.map((rejection) => ({
+            runId: run.id,
+            profile: rejection.profile,
+            reason: rejection.reason,
+            count: rejection.count,
+            primaryCount: rejection.primaryCount,
+            percentage: rejection.percentage ? new Prisma.Decimal(rejection.percentage) : null,
+          })),
+        });
+      }
+
+      if (input.themes.length > 0) {
+        await transaction.diagnosticsThemeSummary.createMany({
+          data: input.themes.map((theme) => ({
+            runId: run.id,
+            profile: theme.profile,
+            theme: theme.theme,
+            scannedMarkets: theme.scannedMarkets,
+            candidateCount: theme.candidateCount,
+            passedCount: theme.passedCount,
+            rejectedCount: theme.rejectedCount,
+            avgNetEdge: theme.avgNetEdge ? new Prisma.Decimal(theme.avgNetEdge) : null,
+            avgPersistenceMs: theme.avgPersistenceMs ? new Prisma.Decimal(theme.avgPersistenceMs) : null,
+            avgExpectedProfitUsd: theme.avgExpectedProfitUsd ? new Prisma.Decimal(theme.avgExpectedProfitUsd) : null,
+            avgScore: theme.avgScore ? new Prisma.Decimal(theme.avgScore) : null,
+          })),
+        });
+      }
+
+      if (input.distributions.length > 0) {
+        await transaction.diagnosticsDistribution.createMany({
+          data: input.distributions.map((distribution) => ({
+            runId: run.id,
+            profile: distribution.profile,
+            metric: distribution.metric,
+            bucketKey: distribution.bucketKey,
+            bucketLabel: distribution.bucketLabel,
+            count: distribution.count,
+          })),
+        });
+      }
+
+      if (input.samples.length > 0) {
+        await transaction.diagnosticsCandidateSample.createMany({
+          data: input.samples.map((sample) => ({
+            runId: run.id,
+            profile: sample.profile,
+            marketId: sample.marketId ?? null,
+            question: sample.question,
+            theme: sample.theme ?? null,
+            targetSizeUsd: sample.targetSizeUsd ? new Prisma.Decimal(sample.targetSizeUsd) : null,
+            grossEdgeBps: sample.grossEdgeBps ?? null,
+            netEdgeBps: sample.netEdgeBps ?? null,
+            expectedProfitUsd: sample.expectedProfitUsd ? new Prisma.Decimal(sample.expectedProfitUsd) : null,
+            persistenceMs: sample.persistenceMs ?? null,
+            score: sample.score ?? null,
+            grade: sample.grade ?? null,
+            executionConfidence: sample.executionConfidence ? new Prisma.Decimal(sample.executionConfidence) : null,
+            marketQuality: sample.marketQuality ? new Prisma.Decimal(sample.marketQuality) : null,
+            riskAdjustedProfitabilityRank: sample.riskAdjustedProfitabilityRank
+              ? new Prisma.Decimal(sample.riskAdjustedProfitabilityRank)
+              : null,
+            primaryReason: sample.primaryReason,
+            reasons: sample.reasons,
+            nearMissMetric: sample.nearMissMetric ?? null,
+            thresholdGap: sample.thresholdGap ? new Prisma.Decimal(sample.thresholdGap) : null,
+          })),
+        });
+      }
+    });
+  }
+
+  public async getDiagnosticsFunnel(): Promise<DiagnosticsFunnelResponse> {
+    const run = await this.client.diagnosticsRun.findFirst({
+      orderBy: {
+        scannedAt: 'desc',
+      },
+    });
+
+    return {
+      enabled: this.config.diagnostics.enabled,
+      run: run ? mapDiagnosticsRun(run) : null,
+    };
+  }
+
+  public async getDiagnosticsProfiles(runId?: string): Promise<DiagnosticsProfileResponse> {
+    const run = await this.findDiagnosticsRun(runId);
+
+    if (!run) {
+      return {
+        enabled: this.config.diagnostics.enabled,
+        runId: null,
+        scannedAt: null,
+        data: [],
+      };
+    }
+
+    const items = await this.client.diagnosticsProfileSummary.findMany({
+      where: { runId: run.id },
+      orderBy: { profile: 'asc' },
+    });
+
+    return {
+      enabled: this.config.diagnostics.enabled,
+      runId: run.id,
+      scannedAt: run.scannedAt.toISOString(),
+      data: items.map(mapDiagnosticsProfileSummary),
+    };
+  }
+
+  public async getDiagnosticsDistributions(query: DiagnosticsPaginationQuery): Promise<DiagnosticsDistributionResponse> {
+    const run = await this.findDiagnosticsRun(query.runId);
+
+    if (!run) {
+      return {
+        enabled: this.config.diagnostics.enabled,
+        runId: null,
+        scannedAt: null,
+        data: [],
+      };
+    }
+
+    const items = await this.client.diagnosticsDistribution.findMany({
+      where: {
+        runId: run.id,
+        ...(query.profile ? { profile: query.profile } : {}),
+      },
+      orderBy: [{ metric: 'asc' }, { bucketKey: 'asc' }],
+    });
+
+    return {
+      enabled: this.config.diagnostics.enabled,
+      runId: run.id,
+      scannedAt: run.scannedAt.toISOString(),
+      data: items.map(mapDiagnosticsDistribution),
+    };
+  }
+
+  public async listDiagnosticsRejections(query: DiagnosticsPaginationQuery): Promise<DiagnosticsRejectionResponse> {
+    const run = await this.findDiagnosticsRun(query.runId);
+    const limit = Math.min(query.limit ?? this.config.ui.defaultPageSize, this.config.ui.maxPageSize);
+    const page = query.page ?? 1;
+
+    if (!run) {
+      return {
+        enabled: this.config.diagnostics.enabled,
+        runId: null,
+        scannedAt: null,
+        data: [],
+        samples: [],
+        meta: {
+          page,
+          limit,
+          total: 0,
+          totalPages: 1,
+        },
+      };
+    }
+
+    const where = {
+      runId: run.id,
+      ...(query.profile ? { profile: query.profile } : {}),
+    };
+    const [items, total, samples] = await Promise.all([
+      this.client.diagnosticsRejectionSummary.findMany({
+        where,
+        orderBy: [{ primaryCount: 'desc' }, { count: 'desc' }, { reason: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.client.diagnosticsRejectionSummary.count({ where }),
+      this.client.diagnosticsCandidateSample.findMany({
+        where: {
+          runId: run.id,
+          ...(query.profile ? { profile: query.profile } : {}),
+        },
+        orderBy: [{ thresholdGap: 'asc' }, { capturedAt: 'desc' }],
+        take: Math.min(10, limit),
+      }),
+    ]);
+
+    return {
+      enabled: this.config.diagnostics.enabled,
+      runId: run.id,
+      scannedAt: run.scannedAt.toISOString(),
+      data: items.map(mapDiagnosticsRejectionSummary),
+      samples: samples.map(mapDiagnosticsCandidateSample),
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    };
+  }
+
+  public async listDiagnosticsThemes(query: DiagnosticsPaginationQuery): Promise<DiagnosticsThemeResponse> {
+    const run = await this.findDiagnosticsRun(query.runId);
+    const limit = Math.min(query.limit ?? this.config.ui.defaultPageSize, this.config.ui.maxPageSize);
+    const page = query.page ?? 1;
+
+    if (!run) {
+      return {
+        enabled: this.config.diagnostics.enabled,
+        runId: null,
+        scannedAt: null,
+        data: [],
+        meta: {
+          page,
+          limit,
+          total: 0,
+          totalPages: 1,
+        },
+      };
+    }
+
+    const where = {
+      runId: run.id,
+      ...(query.profile ? { profile: query.profile } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.client.diagnosticsThemeSummary.findMany({
+        where,
+        orderBy: [{ passedCount: 'desc' }, { candidateCount: 'desc' }, { theme: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.client.diagnosticsThemeSummary.count({ where }),
+    ]);
+
+    return {
+      enabled: this.config.diagnostics.enabled,
+      runId: run.id,
+      scannedAt: run.scannedAt.toISOString(),
+      data: items.map(mapDiagnosticsThemeSummary),
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    };
+  }
+
+  public async listDiagnosticsHistory(query: DiagnosticsHistoryQuery): Promise<DiagnosticsHistoryResponse> {
+    const limit = Math.min(query.limit ?? this.config.ui.defaultPageSize, this.config.ui.maxPageSize);
+    const page = query.page ?? 1;
+    const where: Prisma.DiagnosticsRunWhereInput = {};
+
+    if (query.startDate || query.endDate) {
+      where.scannedAt = {};
+      if (query.startDate) {
+        where.scannedAt.gte = new Date(query.startDate);
+      }
+      if (query.endDate) {
+        where.scannedAt.lte = new Date(query.endDate);
+      }
+    }
+
+    const [items, total] = await Promise.all([
+      this.client.diagnosticsRun.findMany({
+        where,
+        orderBy: { scannedAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.client.diagnosticsRun.count({ where }),
+    ]);
+
+    return {
+      enabled: this.config.diagnostics.enabled,
+      data: items.map(mapDiagnosticsRun),
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    };
+  }
+
   public async recordHealthCheck(service: string, status: 'ok' | 'warn' | 'error', details: Record<string, unknown>) {
     await this.client.systemHealthCheck.create({
       data: {
@@ -1682,6 +2165,20 @@ export class PersistenceService {
     }
 
     return [...byService.values()];
+  }
+
+  private async findDiagnosticsRun(runId?: string): Promise<PrismaDiagnosticsRun | null> {
+    if (runId) {
+      return this.client.diagnosticsRun.findUnique({
+        where: { id: runId },
+      });
+    }
+
+    return this.client.diagnosticsRun.findFirst({
+      orderBy: {
+        scannedAt: 'desc',
+      },
+    });
   }
 
   public async pingDatabase(): Promise<number> {

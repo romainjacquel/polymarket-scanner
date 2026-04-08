@@ -1,6 +1,7 @@
-import { Activity, Bell, HeartPulse, Radar, ScrollText } from 'lucide-react';
+import { Activity, Bell, Beaker, HeartPulse, Radar, ScrollText } from 'lucide-react';
 import { NavLink, Route, Routes } from 'react-router-dom';
 
+import { AlgorithmDiagnosticsPage } from './pages/AlgorithmDiagnosticsPage';
 import { AlertsHistoryPage } from './pages/AlertsHistoryPage';
 import { HistoricalSignalDetailPage } from './pages/HistoricalSignalDetailPage';
 import { HistoricalSignalsPage } from './pages/HistoricalSignalsPage';
@@ -11,6 +12,7 @@ import { SystemHealthPage } from './pages/SystemHealthPage';
 const navigation = [
   { to: '/', label: 'Live', icon: Radar },
   { to: '/history', label: 'History', icon: ScrollText },
+  { to: '/diagnostics', label: 'Diagnostics', icon: Beaker },
   { to: '/alerts', label: 'Alerts', icon: Bell },
   { to: '/health', label: 'Health', icon: HeartPulse },
 ];
@@ -66,6 +68,7 @@ export default function App() {
           <Route path="/" element={<LiveOpportunitiesPage />} />
           <Route path="/history" element={<HistoricalSignalsPage />} />
           <Route path="/history/:id" element={<HistoricalSignalDetailPage />} />
+          <Route path="/diagnostics" element={<AlgorithmDiagnosticsPage />} />
           <Route path="/opportunities/:id" element={<OpportunityDetailPage />} />
           <Route path="/alerts" element={<AlertsHistoryPage />} />
           <Route path="/health" element={<SystemHealthPage />} />

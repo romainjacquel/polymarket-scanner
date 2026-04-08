@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
-import { opportunityGrades, type OpportunityGrade, type OpportunitySort, type PublicConfig } from '@polymarket-scanner/types';
+import {
+  opportunityGrades,
+  type DiagnosticsConfigResponse,
+  type DiagnosticsThresholdProfile,
+  type OpportunityGrade,
+  type OpportunitySort,
+  type PublicConfig,
+} from '@polymarket-scanner/types';
 
 const booleanish = z
   .union([z.boolean(), z.string()])
@@ -100,6 +107,11 @@ const envSchema = z.object({
 
   ANALYTICS_REFRESH_INTERVAL_MS: z.coerce.number().int().positive().default(300_000),
   ANALYTICS_LOOKBACK_HOURS: z.coerce.number().int().positive().default(168),
+  ENABLE_DIAGNOSTICS: booleanish.default(false),
+  ENABLE_RELAXED_SHADOW_EVALUATION: booleanish.default(true),
+  ENABLE_RESEARCH_SHADOW_EVALUATION: booleanish.default(true),
+  DIAGNOSTICS_PERSIST_INTERVAL_MS: z.coerce.number().int().positive().default(300_000),
+  DIAGNOSTICS_SAMPLE_LIMIT: z.coerce.number().int().positive().default(50),
 
   UI_DEFAULT_SORT: opportunitySortSchema.default('risk_adjusted_profitability_rank_desc'),
   UI_DEFAULT_GRADE_RANGE: z.string().default('A,B'),
@@ -126,6 +138,12 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env) {
       ? opportunityGrades.slice(startIndex, endIndex + 1)
       : ['A', 'B'];
   const minRealEdgeBps = parsed.MIN_REAL_EDGE_BPS ?? parsed.MIN_NET_EDGE_BPS;
+  const diagnosticsBaseRankThreshold =
+    parsed.MIN_ALERT_EXPECTED_PROFIT_USD *
+    parsed.MIN_ALERT_EXECUTION_CONFIDENCE *
+    parsed.MIN_ALERT_PERSISTENCE_CONFIDENCE *
+    parsed.MIN_ALERT_MARKET_QUALITY *
+    0.5;
 
   return {
     nodeEnv: parsed.NODE_ENV,
@@ -208,6 +226,54 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env) {
       refreshIntervalMs: parsed.ANALYTICS_REFRESH_INTERVAL_MS,
       lookbackHours: parsed.ANALYTICS_LOOKBACK_HOURS,
     },
+    diagnostics: {
+      enabled: parsed.ENABLE_DIAGNOSTICS,
+      relaxedShadowEnabled: parsed.ENABLE_RELAXED_SHADOW_EVALUATION,
+      researchShadowEnabled: parsed.ENABLE_RESEARCH_SHADOW_EVALUATION,
+      persistIntervalMs: parsed.DIAGNOSTICS_PERSIST_INTERVAL_MS,
+      sampleLimit: parsed.DIAGNOSTICS_SAMPLE_LIMIT,
+      profiles: {
+        production: {
+          profile: 'production',
+          label: 'Production',
+          enabled: true,
+          minDisplayNetEdgeBps: parsed.MIN_DISPLAY_NET_EDGE_BPS,
+          minExpectedProfitUsd: parsed.MIN_ALERT_EXPECTED_PROFIT_USD,
+          minPersistenceMs: parsed.MIN_PERSISTENCE_MS,
+          minGrade: 'B' as OpportunityGrade,
+          minExecutionConfidence: parsed.MIN_ALERT_EXECUTION_CONFIDENCE,
+          minPersistenceConfidence: parsed.MIN_ALERT_PERSISTENCE_CONFIDENCE,
+          minMarketQuality: parsed.MIN_ALERT_MARKET_QUALITY,
+          minRiskAdjustedProfitabilityRank: diagnosticsBaseRankThreshold,
+        } satisfies DiagnosticsThresholdProfile,
+        relaxed: {
+          profile: 'relaxed',
+          label: 'Relaxed',
+          enabled: parsed.ENABLE_RELAXED_SHADOW_EVALUATION,
+          minDisplayNetEdgeBps: Math.max(0, Math.floor(parsed.MIN_DISPLAY_NET_EDGE_BPS * 0.5)),
+          minExpectedProfitUsd: Math.max(0.25, parsed.MIN_ALERT_EXPECTED_PROFIT_USD * 0.5),
+          minPersistenceMs: Math.max(1000, Math.floor(parsed.MIN_PERSISTENCE_MS * 0.65)),
+          minGrade: 'C' as OpportunityGrade,
+          minExecutionConfidence: Math.max(0.2, parsed.MIN_ALERT_EXECUTION_CONFIDENCE - 0.15),
+          minPersistenceConfidence: Math.max(0.2, parsed.MIN_ALERT_PERSISTENCE_CONFIDENCE - 0.15),
+          minMarketQuality: Math.max(0.2, parsed.MIN_ALERT_MARKET_QUALITY - 0.15),
+          minRiskAdjustedProfitabilityRank: Math.max(0.05, diagnosticsBaseRankThreshold * 0.5),
+        } satisfies DiagnosticsThresholdProfile,
+        research: {
+          profile: 'research',
+          label: 'Research',
+          enabled: parsed.ENABLE_RESEARCH_SHADOW_EVALUATION,
+          minDisplayNetEdgeBps: 0,
+          minExpectedProfitUsd: 0,
+          minPersistenceMs: 250,
+          minGrade: 'C' as OpportunityGrade,
+          minExecutionConfidence: 0.15,
+          minPersistenceConfidence: 0.15,
+          minMarketQuality: 0.15,
+          minRiskAdjustedProfitabilityRank: 0.01,
+        } satisfies DiagnosticsThresholdProfile,
+      },
+    },
     ui: {
       defaultSort: parsed.UI_DEFAULT_SORT as OpportunitySort,
       defaultGradeRange: [gradeStart, gradeEnd] as PublicConfig['defaultGradeRange'],
@@ -240,5 +306,34 @@ export function getPublicConfig(config = getConfig()): PublicConfig {
     minAlertMarketQuality: config.alerting.minMarketQuality,
     defaultPageSize: config.ui.defaultPageSize,
     maxPageSize: config.ui.maxPageSize,
+  };
+}
+
+export function getDiagnosticsConfig(config = getConfig()): DiagnosticsConfigResponse {
+  return {
+    enabled: config.diagnostics.enabled,
+    relaxedShadowEnabled: config.diagnostics.relaxedShadowEnabled,
+    researchShadowEnabled: config.diagnostics.researchShadowEnabled,
+    persistIntervalMs: config.diagnostics.persistIntervalMs,
+    sampleLimit: config.diagnostics.sampleLimit,
+    maxDataAgeMs: config.scan.maxDataAgeMs,
+    liveThresholds: {
+      minDisplayNetEdgeBps: config.scan.minDisplayNetEdgeBps,
+      minPersistedNetEdgeBps: config.history.minPersistedNetEdgeBps,
+      minAlertNetEdgeBps: config.alerting.minNetEdgeBps,
+      minAlertExpectedProfitUsd: config.alerting.minExpectedProfitUsd,
+      minAlertExecutionConfidence: config.alerting.minExecutionConfidence,
+      minAlertPersistenceConfidence: config.alerting.minPersistenceConfidence,
+      minAlertMarketQuality: config.alerting.minMarketQuality,
+      minPersistenceMs: config.scan.minPersistenceMs,
+      maxDataAgeMs: config.scan.maxDataAgeMs,
+      displayGrades: config.ui.defaultDisplayGrades,
+      alertMinGrade: config.alerting.minGradeForEmail,
+    },
+    profiles: [
+      config.diagnostics.profiles.production,
+      config.diagnostics.profiles.relaxed,
+      config.diagnostics.profiles.research,
+    ],
   };
 }

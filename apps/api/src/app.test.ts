@@ -2,6 +2,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import type {
   AlertEventRecord,
+  DiagnosticsConfigResponse,
+  DiagnosticsDistributionResponse,
+  DiagnosticsFunnelResponse,
+  DiagnosticsHistoryResponse,
+  DiagnosticsProfileResponse,
+  DiagnosticsRejectionResponse,
+  DiagnosticsThemeResponse,
   GradeDistributionItem,
   HealthSnapshot,
   HistoricalSignalListResponse,
@@ -33,6 +40,69 @@ const publicConfig: PublicConfig = {
   minAlertMarketQuality: 0.5,
   defaultPageSize: 25,
   maxPageSize: 100,
+};
+
+const diagnosticsConfig: DiagnosticsConfigResponse = {
+  enabled: true,
+  relaxedShadowEnabled: true,
+  researchShadowEnabled: true,
+  persistIntervalMs: 300000,
+  sampleLimit: 50,
+  maxDataAgeMs: 2000,
+  liveThresholds: {
+    minDisplayNetEdgeBps: 10,
+    minPersistedNetEdgeBps: 5,
+    minAlertNetEdgeBps: 15,
+    minAlertExpectedProfitUsd: 2,
+    minAlertExecutionConfidence: 0.65,
+    minAlertPersistenceConfidence: 0.6,
+    minAlertMarketQuality: 0.5,
+    minPersistenceMs: 3000,
+    maxDataAgeMs: 2000,
+    displayGrades: ['A', 'B'],
+    alertMinGrade: 'A',
+  },
+  profiles: [
+    {
+      profile: 'production',
+      label: 'Production',
+      enabled: true,
+      minDisplayNetEdgeBps: 10,
+      minExpectedProfitUsd: 2,
+      minPersistenceMs: 3000,
+      minGrade: 'B',
+      minExecutionConfidence: 0.65,
+      minPersistenceConfidence: 0.6,
+      minMarketQuality: 0.5,
+      minRiskAdjustedProfitabilityRank: 0.25,
+    },
+    {
+      profile: 'relaxed',
+      label: 'Relaxed',
+      enabled: true,
+      minDisplayNetEdgeBps: 5,
+      minExpectedProfitUsd: 1,
+      minPersistenceMs: 2000,
+      minGrade: 'C',
+      minExecutionConfidence: 0.5,
+      minPersistenceConfidence: 0.45,
+      minMarketQuality: 0.35,
+      minRiskAdjustedProfitabilityRank: 0.1,
+    },
+    {
+      profile: 'research',
+      label: 'Research',
+      enabled: true,
+      minDisplayNetEdgeBps: 0,
+      minExpectedProfitUsd: 0,
+      minPersistenceMs: 250,
+      minGrade: 'C',
+      minExecutionConfidence: 0.15,
+      minPersistenceConfidence: 0.15,
+      minMarketQuality: 0.15,
+      minRiskAdjustedProfitabilityRank: 0.01,
+    },
+  ],
 };
 
 const mockOpportunity: OpportunityRecord = {
@@ -259,9 +329,145 @@ const repository = {
   listGradeDistribution: (): Promise<GradeDistributionItem[]> => Promise.resolve([{ grade: 'A', count: 1 }]),
   listAlerts: (): Promise<AlertEventRecord[]> => Promise.resolve([]),
   listLatestHealthChecks: (): Promise<HealthSnapshot[]> => Promise.resolve([]),
+  getDiagnosticsFunnel: (): Promise<DiagnosticsFunnelResponse> =>
+    Promise.resolve({
+      enabled: true,
+      run: {
+        id: 'diag-1',
+        scannedAt: new Date().toISOString(),
+        marketsScanned: 500,
+        tradableMarkets: 480,
+        validYesNoMappings: 460,
+        candidateCount: 1840,
+        validOrderbooks: 1700,
+        sufficientLiquidityCandidates: 540,
+        rawGrossEdgePositiveCandidates: 92,
+        netEdgePositiveCandidates: 31,
+        freshCandidates: 25,
+        feeReadyCandidates: 22,
+        tickSizeReadyCandidates: 22,
+        minOrderSizeReadyCandidates: 21,
+        persistencePassingCandidates: 8,
+        gradePassingCandidates: 4,
+        displayPassingCandidates: 2,
+        alertPassingCandidates: 1,
+        diagnosticsEnabled: true,
+        relaxedShadowEnabled: true,
+        researchShadowEnabled: true,
+        createdAt: new Date().toISOString(),
+      },
+    }),
+  listDiagnosticsRejections: (): Promise<DiagnosticsRejectionResponse> =>
+    Promise.resolve({
+      enabled: true,
+      runId: 'diag-1',
+      scannedAt: new Date().toISOString(),
+      data: [
+        {
+          profile: 'production',
+          reason: 'net_edge_below_display_threshold',
+          count: 12,
+          primaryCount: 10,
+          percentage: '0.250000',
+        },
+      ],
+      samples: [],
+      meta: { page: 1, limit: 25, total: 1, totalPages: 1 },
+    }),
+  getDiagnosticsProfiles: (): Promise<DiagnosticsProfileResponse> =>
+    Promise.resolve({
+      enabled: true,
+      runId: 'diag-1',
+      scannedAt: new Date().toISOString(),
+      data: [
+        {
+          profile: 'production',
+          label: 'Production',
+          enabled: true,
+          evaluatedCount: 1840,
+          passedCount: 2,
+          alertPassingCount: 1,
+          surfacedRatio: '0.001087',
+          avgNetEdge: '0.014',
+          avgPersistenceMs: '4200',
+          avgExpectedProfitUsd: '2.1',
+          avgExecutionConfidence: '0.77',
+          avgMarketQuality: '0.66',
+          avgScore: '88',
+          avgRiskAdjustedProfitabilityRank: '0.34',
+        },
+      ],
+    }),
+  listDiagnosticsThemes: (): Promise<DiagnosticsThemeResponse> =>
+    Promise.resolve({
+      enabled: true,
+      runId: 'diag-1',
+      scannedAt: new Date().toISOString(),
+      data: [
+        {
+          profile: 'all',
+          theme: 'Politics',
+          scannedMarkets: 10,
+          candidateCount: 40,
+          passedCount: 1,
+          rejectedCount: 39,
+          avgNetEdge: '0.0021',
+          avgPersistenceMs: '900',
+          avgExpectedProfitUsd: '0.41',
+          avgScore: '43',
+        },
+      ],
+      meta: { page: 1, limit: 25, total: 1, totalPages: 1 },
+    }),
+  listDiagnosticsHistory: (): Promise<DiagnosticsHistoryResponse> =>
+    Promise.resolve({
+      enabled: true,
+      data: [
+        {
+          id: 'diag-1',
+          scannedAt: new Date().toISOString(),
+          marketsScanned: 500,
+          tradableMarkets: 480,
+          validYesNoMappings: 460,
+          candidateCount: 1840,
+          validOrderbooks: 1700,
+          sufficientLiquidityCandidates: 540,
+          rawGrossEdgePositiveCandidates: 92,
+          netEdgePositiveCandidates: 31,
+          freshCandidates: 25,
+          feeReadyCandidates: 22,
+          tickSizeReadyCandidates: 22,
+          minOrderSizeReadyCandidates: 21,
+          persistencePassingCandidates: 8,
+          gradePassingCandidates: 4,
+          displayPassingCandidates: 2,
+          alertPassingCandidates: 1,
+          diagnosticsEnabled: true,
+          relaxedShadowEnabled: true,
+          researchShadowEnabled: true,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      meta: { page: 1, limit: 25, total: 1, totalPages: 1 },
+    }),
+  getDiagnosticsDistributions: (): Promise<DiagnosticsDistributionResponse> =>
+    Promise.resolve({
+      enabled: true,
+      runId: 'diag-1',
+      scannedAt: new Date().toISOString(),
+      data: [
+        {
+          profile: 'all',
+          metric: 'net_edge_bps',
+          bucketKey: '5_10',
+          bucketLabel: '5-10 bps',
+          count: 9,
+        },
+      ],
+    }),
 };
 
-const appPromise = buildApp({ repository, publicConfig });
+const appPromise = buildApp({ repository, publicConfig, diagnosticsConfig });
 
 afterAll(async () => {
   const app = await appPromise;
@@ -354,5 +560,25 @@ describe('API app', () => {
     expect(response.statusCode).toBe(200);
     expect(body.meta.limit).toBe(50);
     expect(lastHistoryObservationQuery).toEqual({ id: 'opp-1', page: 1, limit: 50 });
+  });
+
+  it('returns diagnostics routes', async () => {
+    const app = await appPromise;
+    const [funnelResponse, profilesResponse, configResponse] = await Promise.all([
+      app.inject({ method: 'GET', url: '/api/diagnostics/funnel' }),
+      app.inject({ method: 'GET', url: '/api/diagnostics/profiles' }),
+      app.inject({ method: 'GET', url: '/api/diagnostics/config' }),
+    ]);
+
+    const funnelBody: DiagnosticsFunnelResponse = funnelResponse.json();
+    const profilesBody: DiagnosticsProfileResponse = profilesResponse.json();
+    const configBody: DiagnosticsConfigResponse = configResponse.json();
+
+    expect(funnelResponse.statusCode).toBe(200);
+    expect(profilesResponse.statusCode).toBe(200);
+    expect(configResponse.statusCode).toBe(200);
+    expect(funnelBody.run.displayPassingCandidates).toBe(2);
+    expect(profilesBody.data[0]?.profile).toBe('production');
+    expect(configBody.enabled).toBe(true);
   });
 });

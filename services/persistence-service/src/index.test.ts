@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from '@polymarket-scanner/config';
 import type { BookState } from '@polymarket-scanner/types';
 
-const mockConfig: Pick<AppConfig, 'history' | 'ui'> = {
+const mockConfig: Pick<AppConfig, 'history' | 'ui' | 'diagnostics'> = {
   history: {
     minPersistedNetEdgeBps: 5,
     observationMinIntervalMs: 1000,
@@ -16,6 +16,54 @@ const mockConfig: Pick<AppConfig, 'history' | 'ui'> = {
     defaultDisplayGrades: ['A', 'B'],
     defaultPageSize: 25,
     maxPageSize: 100,
+  },
+  diagnostics: {
+    enabled: true,
+    relaxedShadowEnabled: true,
+    researchShadowEnabled: true,
+    persistIntervalMs: 300000,
+    sampleLimit: 50,
+    profiles: {
+      production: {
+        profile: 'production',
+        label: 'Production',
+        enabled: true,
+        minDisplayNetEdgeBps: 10,
+        minExpectedProfitUsd: 2,
+        minPersistenceMs: 3000,
+        minGrade: 'B',
+        minExecutionConfidence: 0.65,
+        minPersistenceConfidence: 0.6,
+        minMarketQuality: 0.5,
+        minRiskAdjustedProfitabilityRank: 0.25,
+      },
+      relaxed: {
+        profile: 'relaxed',
+        label: 'Relaxed',
+        enabled: true,
+        minDisplayNetEdgeBps: 5,
+        minExpectedProfitUsd: 1,
+        minPersistenceMs: 1500,
+        minGrade: 'C',
+        minExecutionConfidence: 0.5,
+        minPersistenceConfidence: 0.45,
+        minMarketQuality: 0.35,
+        minRiskAdjustedProfitabilityRank: 0.1,
+      },
+      research: {
+        profile: 'research',
+        label: 'Research',
+        enabled: true,
+        minDisplayNetEdgeBps: 0,
+        minExpectedProfitUsd: 0,
+        minPersistenceMs: 250,
+        minGrade: 'C',
+        minExecutionConfidence: 0.15,
+        minPersistenceConfidence: 0.15,
+        minMarketQuality: 0.15,
+        minRiskAdjustedProfitabilityRank: 0.01,
+      },
+    },
   },
 };
 

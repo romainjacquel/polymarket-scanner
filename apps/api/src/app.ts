@@ -6,6 +6,15 @@ import { z } from 'zod';
 import { createLogger } from '@polymarket-scanner/logger';
 import type {
   AlertEventRecord,
+  DiagnosticsConfigResponse,
+  DiagnosticsDistributionResponse,
+  DiagnosticsFunnelResponse,
+  DiagnosticsHistoryQuery,
+  DiagnosticsHistoryResponse,
+  DiagnosticsPaginationQuery,
+  DiagnosticsProfileResponse,
+  DiagnosticsRejectionResponse,
+  DiagnosticsThemeResponse,
   GradeDistributionItem,
   HealthSnapshot,
   HistoricalSignalListResponse,
@@ -82,6 +91,18 @@ const paginationSchema = z.object({
   limit: z.coerce.number().int().positive().max(100).optional(),
 });
 
+const diagnosticsPaginationSchema = z.object({
+  page: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  profile: z.enum(['all', 'production', 'relaxed', 'research']).optional(),
+  runId: z.string().optional(),
+});
+
+const diagnosticsHistorySchema = diagnosticsPaginationSchema.extend({
+  startDate: z.string().datetime().optional(),
+  endDate: z.string().datetime().optional(),
+});
+
 const supportedGrades = new Set<OpportunityGrade>(['A', 'B', 'C', 'D', 'E', 'F', 'Z']);
 
 function parseGradesInput(value: string | string[] | undefined): OpportunityGrade[] | undefined {
@@ -95,6 +116,30 @@ function parseGradesInput(value: string | string[] | undefined): OpportunityGrad
     .filter((entry): entry is OpportunityGrade => supportedGrades.has(entry as OpportunityGrade));
 
   return normalized.length > 0 ? normalized : undefined;
+}
+
+function toDiagnosticsPaginationQuery(
+  parsed: z.infer<typeof diagnosticsPaginationSchema>,
+): DiagnosticsPaginationQuery {
+  const query: DiagnosticsPaginationQuery = {};
+
+  if (parsed.page !== undefined) query.page = parsed.page;
+  if (parsed.limit !== undefined) query.limit = parsed.limit;
+  if (parsed.profile !== undefined) query.profile = parsed.profile;
+  if (parsed.runId !== undefined) query.runId = parsed.runId;
+
+  return query;
+}
+
+function toDiagnosticsHistoryQuery(
+  parsed: z.infer<typeof diagnosticsHistorySchema>,
+): DiagnosticsHistoryQuery {
+  const query: DiagnosticsHistoryQuery = toDiagnosticsPaginationQuery(parsed);
+
+  if (parsed.startDate !== undefined) query.startDate = parsed.startDate;
+  if (parsed.endDate !== undefined) query.endDate = parsed.endDate;
+
+  return query;
 }
 
 export interface ApiRepository {
@@ -111,11 +156,18 @@ export interface ApiRepository {
   listGradeDistribution(): Promise<GradeDistributionItem[]>;
   listAlerts(limit?: number): Promise<AlertEventRecord[]>;
   listLatestHealthChecks(): Promise<HealthSnapshot[]>;
+  getDiagnosticsFunnel(): Promise<DiagnosticsFunnelResponse>;
+  listDiagnosticsRejections(query: DiagnosticsPaginationQuery): Promise<DiagnosticsRejectionResponse>;
+  getDiagnosticsProfiles(runId?: string): Promise<DiagnosticsProfileResponse>;
+  listDiagnosticsThemes(query: DiagnosticsPaginationQuery): Promise<DiagnosticsThemeResponse>;
+  listDiagnosticsHistory(query: DiagnosticsHistoryQuery): Promise<DiagnosticsHistoryResponse>;
+  getDiagnosticsDistributions(query: DiagnosticsPaginationQuery): Promise<DiagnosticsDistributionResponse>;
 }
 
 export async function buildApp(input: {
   repository: ApiRepository;
   publicConfig: PublicConfig;
+  diagnosticsConfig: DiagnosticsConfigResponse;
 }): Promise<FastifyInstance> {
   const app = Fastify({
     logger: false,
@@ -245,6 +297,28 @@ export async function buildApp(input: {
   app.get('/api/alerts', () => input.repository.listAlerts(100));
   app.get('/api/health', () => input.repository.listLatestHealthChecks());
   app.get('/api/config/public', () => input.publicConfig);
+  app.get('/api/diagnostics/funnel', () => input.repository.getDiagnosticsFunnel());
+  app.get('/api/diagnostics/rejections', (request) => {
+    const parsed = diagnosticsPaginationSchema.parse(request.query);
+    return input.repository.listDiagnosticsRejections(toDiagnosticsPaginationQuery(parsed));
+  });
+  app.get('/api/diagnostics/profiles', (request) => {
+    const parsed = z.object({ runId: z.string().optional() }).parse(request.query);
+    return input.repository.getDiagnosticsProfiles(parsed.runId);
+  });
+  app.get('/api/diagnostics/themes', (request) => {
+    const parsed = diagnosticsPaginationSchema.parse(request.query);
+    return input.repository.listDiagnosticsThemes(toDiagnosticsPaginationQuery(parsed));
+  });
+  app.get('/api/diagnostics/history', (request) => {
+    const parsed = diagnosticsHistorySchema.parse(request.query);
+    return input.repository.listDiagnosticsHistory(toDiagnosticsHistoryQuery(parsed));
+  });
+  app.get('/api/diagnostics/distributions', (request) => {
+    const parsed = diagnosticsPaginationSchema.parse(request.query);
+    return input.repository.getDiagnosticsDistributions(toDiagnosticsPaginationQuery(parsed));
+  });
+  app.get('/api/diagnostics/config', () => input.diagnosticsConfig);
 
   app.setErrorHandler((error, _request, reply) => {
     logger.error({ error }, 'API request failed');

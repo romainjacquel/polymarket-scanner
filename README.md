@@ -54,6 +54,12 @@ services/
   - profitability rank and risk-adjusted profitability rank
 - Email alert rules based on grade plus profitability thresholds, cooldown, and confidence gates
 - Historical analytics buckets that learn from observed signal durability and decay
+- Algorithm diagnostics with:
+  - full scan funnel counts from scanned markets to alert-qualified candidates
+  - normalized rejection reasons and near-miss samples
+  - threshold sensitivity distributions
+  - production vs relaxed vs research shadow profiles
+  - persisted diagnostics snapshots for historical calibration
 - Persistent signal episodes with:
   - initial profitable snapshot
   - throttled observations over time
@@ -74,6 +80,13 @@ services/
   - `/api/alerts`
   - `/api/health`
   - `/api/config/public`
+  - `/api/diagnostics/funnel`
+  - `/api/diagnostics/rejections`
+  - `/api/diagnostics/profiles`
+  - `/api/diagnostics/themes`
+  - `/api/diagnostics/history`
+  - `/api/diagnostics/distributions`
+  - `/api/diagnostics/config`
 - React dashboard pages:
   - Live opportunities
   - Opportunity detail
@@ -81,6 +94,7 @@ services/
   - Historical signal detail
   - Alerts history
   - System health
+  - Algorithm diagnostics
 
 ## Local setup
 
@@ -146,6 +160,16 @@ Live opportunity quality can be tuned with:
 - `ANALYTICS_LOOKBACK_HOURS`
 - `DEFAULT_PAGE_SIZE`
 - `MAX_PAGE_SIZE`
+
+Diagnostics and calibration can be tuned with:
+
+- `ENABLE_DIAGNOSTICS`
+- `ENABLE_RELAXED_SHADOW_EVALUATION`
+- `ENABLE_RESEARCH_SHADOW_EVALUATION`
+- `DIAGNOSTICS_PERSIST_INTERVAL_MS`
+- `DIAGNOSTICS_SAMPLE_LIMIT`
+
+The diagnostics dashboard exposes the active runtime thresholds, funnel drop-off, rejection reasons, theme breakdowns, distribution buckets, shadow-profile deltas, and historical diagnostics snapshots so you can answer whether the market is quiet or the production profile is filtering too aggressively.
 
 ## Scripts
 

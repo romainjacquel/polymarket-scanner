@@ -253,6 +253,149 @@ model SignalAnalyticsBucket {
   @@index([conversionScore])
 }
 
+model DiagnosticsRun {
+  id                            String                          @id @default(cuid())
+  scannedAt                     DateTime                        @default(now())
+  marketsScanned                Int
+  tradableMarkets               Int
+  validYesNoMappings            Int
+  candidateCount                Int
+  validOrderbooks               Int
+  sufficientLiquidityCandidates Int
+  rawGrossEdgePositiveCandidates Int
+  netEdgePositiveCandidates     Int
+  freshCandidates               Int
+  feeReadyCandidates            Int
+  tickSizeReadyCandidates       Int
+  minOrderSizeReadyCandidates   Int
+  persistencePassingCandidates  Int
+  gradePassingCandidates        Int
+  displayPassingCandidates      Int
+  alertPassingCandidates        Int
+  diagnosticsEnabled            Boolean                         @default(false)
+  relaxedShadowEnabled          Boolean                         @default(false)
+  researchShadowEnabled         Boolean                         @default(false)
+  createdAt                     DateTime                        @default(now())
+  updatedAt                     DateTime                        @updatedAt
+
+  profiles                      DiagnosticsProfileSummary[]
+  rejections                    DiagnosticsRejectionSummary[]
+  themes                        DiagnosticsThemeSummary[]
+  distributions                 DiagnosticsDistribution[]
+  samples                       DiagnosticsCandidateSample[]
+
+  @@index([scannedAt])
+  @@index([createdAt])
+}
+
+model DiagnosticsProfileSummary {
+  id                           String          @id @default(cuid())
+  runId                        String
+  profile                      String
+  label                        String
+  enabled                      Boolean         @default(true)
+  evaluatedCount               Int             @default(0)
+  passedCount                  Int             @default(0)
+  alertPassingCount            Int             @default(0)
+  surfacedRatio                Decimal?        @db.Decimal(8, 6)
+  avgNetEdge                   Decimal?        @db.Decimal(20, 8)
+  avgPersistenceMs             Decimal?        @db.Decimal(20, 8)
+  avgExpectedProfitUsd         Decimal?        @db.Decimal(20, 8)
+  avgExecutionConfidence       Decimal?        @db.Decimal(8, 6)
+  avgMarketQuality             Decimal?        @db.Decimal(8, 6)
+  avgScore                     Decimal?        @db.Decimal(20, 8)
+  avgRiskAdjustedProfitabilityRank Decimal?    @db.Decimal(20, 8)
+  createdAt                    DateTime        @default(now())
+
+  run                          DiagnosticsRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, profile])
+  @@index([profile])
+}
+
+model DiagnosticsRejectionSummary {
+  id          String          @id @default(cuid())
+  runId       String
+  profile     String
+  reason      String
+  count       Int             @default(0)
+  primaryCount Int            @default(0)
+  percentage  Decimal?        @db.Decimal(8, 6)
+  createdAt   DateTime        @default(now())
+
+  run         DiagnosticsRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, profile, reason])
+  @@index([profile, reason])
+}
+
+model DiagnosticsThemeSummary {
+  id                 String          @id @default(cuid())
+  runId              String
+  profile            String
+  theme              String
+  scannedMarkets     Int             @default(0)
+  candidateCount     Int             @default(0)
+  passedCount        Int             @default(0)
+  rejectedCount      Int             @default(0)
+  avgNetEdge         Decimal?        @db.Decimal(20, 8)
+  avgPersistenceMs   Decimal?        @db.Decimal(20, 8)
+  avgExpectedProfitUsd Decimal?      @db.Decimal(20, 8)
+  avgScore           Decimal?        @db.Decimal(20, 8)
+  createdAt          DateTime        @default(now())
+
+  run                DiagnosticsRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, profile, theme])
+  @@index([profile, theme])
+}
+
+model DiagnosticsDistribution {
+  id          String          @id @default(cuid())
+  runId       String
+  profile     String
+  metric      String
+  bucketKey   String
+  bucketLabel String
+  count       Int             @default(0)
+  createdAt   DateTime        @default(now())
+
+  run         DiagnosticsRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, profile, metric, bucketKey])
+  @@index([profile, metric])
+}
+
+model DiagnosticsCandidateSample {
+  id                           String          @id @default(cuid())
+  runId                        String
+  profile                      String
+  marketId                     String?
+  question                     String
+  theme                        String?
+  targetSizeUsd                Decimal?        @db.Decimal(20, 8)
+  grossEdgeBps                 Int?
+  netEdgeBps                   Int?
+  expectedProfitUsd            Decimal?        @db.Decimal(20, 8)
+  persistenceMs                Int?
+  score                        Int?
+  grade                        String?
+  executionConfidence          Decimal?        @db.Decimal(8, 6)
+  marketQuality                Decimal?        @db.Decimal(8, 6)
+  riskAdjustedProfitabilityRank Decimal?       @db.Decimal(20, 8)
+  primaryReason                String
+  reasons                      Json?
+  nearMissMetric               String?
+  thresholdGap                 Decimal?        @db.Decimal(20, 8)
+  capturedAt                   DateTime        @default(now())
+  createdAt                    DateTime        @default(now())
+
+  run                          DiagnosticsRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, profile, primaryReason])
+  @@index([capturedAt])
+}
+
 model AlertEvent {
   id                String      @id @default(cuid())
   opportunityId     String

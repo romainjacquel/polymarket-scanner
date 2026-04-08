@@ -47,6 +47,52 @@ async function sendResendEmail(input: {
   };
 }
 
+export function evaluateOpportunityAlertEligibility(
+  opportunity: OpportunityRecord,
+  config = getConfig(),
+): { eligible: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const minGradeRank = gradeRank.get(config.alerting.minGradeForEmail) ?? 0;
+  const gradeValue = gradeRank.get(opportunity.grade) ?? 6;
+
+  if (gradeValue > minGradeRank || !['A', 'B'].includes(opportunity.grade)) {
+    reasons.push('grade_too_low');
+  }
+
+  if (opportunity.stale) {
+    reasons.push('stale_data');
+  }
+
+  if (opportunity.persistenceMs < config.scan.minPersistenceMs) {
+    reasons.push('persistence_too_low');
+  }
+
+  if ((Number(opportunity.netEdge ?? 0) * 10_000) < config.alerting.minNetEdgeBps) {
+    reasons.push('net_edge_below_display_threshold');
+  }
+
+  if (Number(opportunity.expectedNetProfitUsd ?? 0) < config.alerting.minExpectedProfitUsd) {
+    reasons.push('profitability_rank_too_low');
+  }
+
+  if (Number(opportunity.executionConfidence ?? 0) < config.alerting.minExecutionConfidence) {
+    reasons.push('execution_confidence_too_low');
+  }
+
+  if (Number(opportunity.persistenceConfidence ?? 0) < config.alerting.minPersistenceConfidence) {
+    reasons.push('persistence_too_low');
+  }
+
+  if (Number(opportunity.marketQuality ?? 0) < config.alerting.minMarketQuality) {
+    reasons.push('market_quality_too_low');
+  }
+
+  return {
+    eligible: reasons.length === 0,
+    reasons,
+  };
+}
+
 export class AlertService {
   private readonly config: AppConfig;
 
@@ -64,34 +110,7 @@ export class AlertService {
       return;
     }
 
-    const minGradeRank = gradeRank.get(this.config.alerting.minGradeForEmail) ?? 0;
-    const gradeValue = gradeRank.get(opportunity.grade) ?? 6;
-
-    if (gradeValue > minGradeRank || !['A', 'B'].includes(opportunity.grade)) {
-      return;
-    }
-
-    if (opportunity.stale || opportunity.persistenceMs < this.config.scan.minPersistenceMs) {
-      return;
-    }
-
-    if ((Number(opportunity.netEdge ?? 0) * 10_000) < this.config.alerting.minNetEdgeBps) {
-      return;
-    }
-
-    if (Number(opportunity.expectedNetProfitUsd ?? 0) < this.config.alerting.minExpectedProfitUsd) {
-      return;
-    }
-
-    if (Number(opportunity.executionConfidence ?? 0) < this.config.alerting.minExecutionConfidence) {
-      return;
-    }
-
-    if (Number(opportunity.persistenceConfidence ?? 0) < this.config.alerting.minPersistenceConfidence) {
-      return;
-    }
-
-    if (Number(opportunity.marketQuality ?? 0) < this.config.alerting.minMarketQuality) {
+    if (!evaluateOpportunityAlertEligibility(opportunity, this.config).eligible) {
       return;
     }
 
